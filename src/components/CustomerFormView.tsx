@@ -538,27 +538,36 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
     <div className="min-h-screen bg-[#f7f3f2] flex flex-col">
       {/* Clean SOIE Brand Masthead */}
       <header className="bg-[#efa4a9] border-b border-[#e39399]">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 sm:py-5 flex items-center justify-between gap-3">
-          <img
-            src="/assets/aistudio/Soie_Logo_b0c116bc.png"
-            alt="SOIE SWA"
-            referrerPolicy="no-referrer"
-            className="h-9 sm:h-11 w-auto object-contain select-none shrink-0"
-            draggable={false}
-          />
+        <div className="w-full px-4 sm:px-8 py-3.5 sm:py-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+          <div className="flex items-center justify-start">
+            <img
+              src="/assets/aistudio/Soie_Logo_b0c116bc.png"
+              alt="SOIE SWA"
+              referrerPolicy="no-referrer"
+              className="h-8 sm:h-10 w-auto object-contain select-none shrink-0"
+              draggable={false}
+            />
+          </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <h1
+            className="text-base sm:text-2xl font-semibold tracking-tight text-[#363333] text-center whitespace-nowrap leading-tight"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
+            Product Selection Form
+          </h1>
+
+          <div className="flex items-center justify-end gap-2 shrink-0">
             {onBackToStudio && (
               <button
                 type="button"
                 onClick={onBackToStudio}
-                className="text-xs font-semibold text-[#363333] bg-white/80 hover:bg-white px-3 py-1.5 rounded-md border border-[#363333]/15 transition-colors whitespace-nowrap"
+                className="text-[11px] sm:text-xs font-semibold text-[#363333] bg-white/80 hover:bg-white px-2.5 sm:px-3 py-1.5 rounded-md border border-[#363333]/15 transition-colors whitespace-nowrap"
               >
-                Back to Forms
+                Back
               </button>
             )}
             {activeItem && (
-              <span className="font-mono text-xs font-bold text-[#363333] tabular-nums bg-white/60 px-2.5 py-1 rounded-md">
+              <span className="font-mono text-[11px] sm:text-xs font-bold text-[#363333] tabular-nums bg-white/60 px-2 sm:px-2.5 py-1 rounded-md whitespace-nowrap">
                 {pageIndex} / {form.specItems.length}
               </span>
             )}

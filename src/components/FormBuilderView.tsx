@@ -248,17 +248,6 @@ export function FormBuilderView({
         </div>
       )}
 
-      {/* Full SOIE Header Image Banner (#efa4a9) */}
-      <div className="w-full rounded-lg overflow-hidden border border-[#e39399] bg-[#efa4a9] shadow-xs px-8 py-10 sm:py-12 flex items-center justify-center">
-        <img
-          src="/assets/aistudio/Soie_Logo_b0c116bc.png"
-          alt="SOIE SWA"
-          referrerPolicy="no-referrer"
-          className="h-20 sm:h-28 w-auto object-contain block mx-auto select-none"
-          draggable={false}
-        />
-      </div>
-
       {/* Product Cards: ONLY Style No., Description, and Photo */}
       <div className="space-y-4">
         {items.map((item, idx) => {

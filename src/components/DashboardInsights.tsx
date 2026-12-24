@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCcw, Search } from 'lucide-react';
 import {
   COLOR_OPTIONS,
   COLOR_SWATCHES,
@@ -12,6 +12,12 @@ import {
 
 interface DashboardInsightsProps {
   entries: Array<{ submission: FormSubmission; form: ProductForm }>;
+  userOptions: Array<{ key: string; label: string }>;
+  styleOptions: string[];
+  selectedUser: string;
+  selectedStyle: string;
+  onUserChange: (value: string) => void;
+  onStyleChange: (value: string) => void;
   onOpenForm: (formId: string) => void;
 }
 
@@ -58,22 +64,52 @@ const SHORT_COLOR_LABELS: Record<string, string> = {
   Melange: 'Melange',
 };
 
-export function DashboardInsights({ entries, onOpenForm }: DashboardInsightsProps) {
+export function DashboardInsights({
+  entries,
+  userOptions,
+  styleOptions,
+  selectedUser,
+  selectedStyle,
+  onUserChange,
+  onStyleChange,
+  onOpenForm,
+}: DashboardInsightsProps) {
   const [reviewerSearch, setReviewerSearch] = useState('');
   const [expandedReviewer, setExpandedReviewer] = useState<string | null>(null);
 
-  const { totals, styleRows, reviewerRows } = useMemo(() => {
+  const hasActiveFilters = selectedUser !== 'all' || selectedStyle !== 'all';
+
+  const { totals, styleRows, reviewerRows, filteredEntries } = useMemo(() => {
     let yes = 0;
     let maybe = 0;
     let no = 0;
 
     const styleMap = new Map<string, StyleLaunchRow>();
     const reviewerMap = new Map<string, ReviewerRow>();
+    const matchingEntries: Array<{
+      submission: FormSubmission;
+      form: ProductForm;
+      yes: number;
+      maybe: number;
+      no: number;
+    }> = [];
 
     entries.forEach(({ submission, form }) => {
       const reviewerKey = (submission.customerEmail || submission.customerName).trim().toLowerCase();
+      if (selectedUser !== 'all' && reviewerKey !== selectedUser) return;
+
+      const relevantItems = submission.itemFeedback.filter((fb) => {
+        if (selectedStyle === 'all') return true;
+        const styleNo = (fb.styleNo || fb.specTitle || 'Untitled').trim();
+        return styleNo === selectedStyle;
+      });
+      if (relevantItems.length === 0) return;
+
       const subMs = submission.submittedAt?.toMillis?.() ?? 0;
       const subDate = formatTimestamp(submission.submittedAt, submission.submittedAtIso);
+      let entryYes = 0;
+      let entryMaybe = 0;
+      let entryNo = 0;
 
       if (!reviewerMap.has(reviewerKey)) {
         reviewerMap.set(reviewerKey, {
@@ -95,13 +131,20 @@ export function DashboardInsights({ entries, onOpenForm }: DashboardInsightsProp
         rRow.lastDate = subDate;
       }
 
-      submission.itemFeedback.forEach((fb) => {
+      relevantItems.forEach((fb) => {
         const styleNo = (fb.styleNo || fb.specTitle || 'Untitled').trim();
         const decision = normalizeDecision(fb.decision);
 
-        if (decision === 'yes') yes += 1;
-        else if (decision === 'maybe') maybe += 1;
-        else no += 1;
+        if (decision === 'yes') {
+          yes += 1;
+          entryYes += 1;
+        } else if (decision === 'maybe') {
+          maybe += 1;
+          entryMaybe += 1;
+        } else {
+          no += 1;
+          entryNo += 1;
+        }
 
         if (!styleMap.has(styleNo)) {
           const initialColors: Record<string, number> = {};
@@ -148,6 +191,14 @@ export function DashboardInsights({ entries, onOpenForm }: DashboardInsightsProp
           remark: (fb.remark || fb.comment || '').trim(),
         });
       });
+
+      matchingEntries.push({
+        submission,
+        form,
+        yes: entryYes,
+        maybe: entryMaybe,
+        no: entryNo,
+      });
     });
 
     const totalItems = yes + maybe + no;
@@ -163,8 +214,9 @@ export function DashboardInsights({ entries, onOpenForm }: DashboardInsightsProp
       },
       styleRows: Array.from(styleMap.values()).sort((a, b) => b.total - a.total || a.styleNo.localeCompare(b.styleNo)),
       reviewerRows: Array.from(reviewerMap.values()).sort((a, b) => b.lastMs - a.lastMs),
+      filteredEntries: matchingEntries,
     };
-  }, [entries]);
+  }, [entries, selectedUser, selectedStyle]);
 
   const filteredReviewers = useMemo(() => {
     const q = reviewerSearch.trim().toLowerCase();
@@ -195,6 +247,78 @@ export function DashboardInsights({ entries, onOpenForm }: DashboardInsightsProp
 
   return (
     <div className="space-y-6">
+      {/* Insights Filter Bar: Name of User & Product Style */}
+      <section className="bg-white border border-[#e7e0df] rounded-xl px-4 sm:px-5 py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 max-w-2xl">
+          <div>
+            <label
+              htmlFor="filter-user"
+              className="block text-[11px] font-bold uppercase tracking-wider text-[#6e6767] mb-1"
+            >
+              Name of User
+            </label>
+            <select
+              id="filter-user"
+              value={selectedUser}
+              onChange={(e) => onUserChange(e.target.value)}
+              className="w-full h-9 px-3 bg-[#faf8f7] border border-[#d8cfce] rounded-lg text-xs font-medium text-[#363333] focus:bg-white focus:outline-none focus:border-[#9b4b54]"
+            >
+              <option value="all">All Users ({userOptions.length})</option>
+              {userOptions.map((u) => (
+                <option key={u.key} value={u.key}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="filter-style"
+              className="block text-[11px] font-bold uppercase tracking-wider text-[#6e6767] mb-1"
+            >
+              Product Style
+            </label>
+            <select
+              id="filter-style"
+              value={selectedStyle}
+              onChange={(e) => onStyleChange(e.target.value)}
+              className="w-full h-9 px-3 bg-[#faf8f7] border border-[#d8cfce] rounded-lg text-xs font-mono font-medium text-[#363333] focus:bg-white focus:outline-none focus:border-[#9b4b54]"
+            >
+              <option value="all">All Styles ({styleOptions.length})</option>
+              {styleOptions.map((style) => (
+                <option key={style} value={style}>
+                  {style}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              onUserChange('all');
+              onStyleChange('all');
+            }}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#9b4b54] bg-[#fcf4f5] border border-[#ecc9cd] hover:bg-[#efa4a9]/25 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Clear Filters
+          </button>
+        )}
+      </section>
+
+      {filteredEntries.length === 0 ? (
+        <section className="bg-white border border-[#e7e0df] rounded-xl p-10 text-center shadow-2xs">
+          <h2 className="text-sm font-bold text-[#363333]">No matching feedback found</h2>
+          <p className="mt-1 text-xs text-[#6e6767]">
+            Try selecting a different user or product style, or clear filters to view all insights.
+          </p>
+        </section>
+      ) : (
+      <>
       {/* Row 1: Overall Yes/Maybe/No Donut + Style-wise Launch Decision Chart Table */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Overall Donut */}
@@ -202,7 +326,9 @@ export function DashboardInsights({ entries, onOpenForm }: DashboardInsightsProp
           <div>
             <h2 className="text-sm font-bold text-[#363333]">Feedback Summary</h2>
             <p className="text-xs text-[#6e6767] mt-0.5">
-              Overview across all submitted customer approvals
+              {hasActiveFilters
+                ? 'Filtered overview across selected user / style'
+                : 'Overview across all submitted customer approvals'}
             </p>
           </div>
 
@@ -447,7 +573,7 @@ export function DashboardInsights({ entries, onOpenForm }: DashboardInsightsProp
             </p>
           </div>
           <span className="text-xs font-mono font-semibold text-[#6e6767] tabular-nums">
-            {entries.length} total
+            {filteredEntries.length} total
           </span>
         </div>
         <div className="overflow-x-auto">
@@ -461,42 +587,31 @@ export function DashboardInsights({ entries, onOpenForm }: DashboardInsightsProp
               </tr>
             </thead>
             <tbody className="divide-y divide-[#efe9e8]">
-              {entries.slice(0, 6).map(({ submission, form }) => {
-                const y = submission.itemFeedback.filter(
-                  (fb) => normalizeDecision(fb.decision) === 'yes',
-                ).length;
-                const m = submission.itemFeedback.filter(
-                  (fb) => normalizeDecision(fb.decision) === 'maybe',
-                ).length;
-                const n = submission.itemFeedback.filter(
-                  (fb) => normalizeDecision(fb.decision) === 'no',
-                ).length;
-                return (
-                  <tr
-                    key={submission.id}
-                    onClick={() => onOpenForm(form.id)}
-                    className="hover:bg-[#fcfafa] cursor-pointer transition-colors"
-                  >
-                    <td className="py-3 px-5">
-                      <p className="font-semibold text-[#363333]">{submission.customerName}</p>
-                      <p className="text-[11px] text-[#8e8484]">{submission.customerEmail}</p>
-                    </td>
-                    <td className="py-3 px-3 text-xs font-semibold text-[#5b5555]">
-                      {formatFormDisplayTitle(form)}
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap text-xs font-mono font-bold tabular-nums">
-                      <span className="text-[#166534]">{y} Yes</span>
-                      <span className="text-[#c9bebe] mx-1.5">·</span>
-                      <span className="text-[#92400e]">{m} Maybe</span>
-                      <span className="text-[#c9bebe] mx-1.5">·</span>
-                      <span className="text-[#912018]">{n} No</span>
-                    </td>
-                    <td className="py-3 px-5 text-right text-xs text-[#6e6767] whitespace-nowrap">
-                      {formatTimestamp(submission.submittedAt, submission.submittedAtIso)}
-                    </td>
-                  </tr>
-                );
-              })}
+              {filteredEntries.slice(0, 6).map(({ submission, form, yes: y, maybe: m, no: n }) => (
+                <tr
+                  key={submission.id}
+                  onClick={() => onOpenForm(form.id)}
+                  className="hover:bg-[#fcfafa] cursor-pointer transition-colors"
+                >
+                  <td className="py-3 px-5">
+                    <p className="font-semibold text-[#363333]">{submission.customerName}</p>
+                    <p className="text-[11px] text-[#8e8484]">{submission.customerEmail}</p>
+                  </td>
+                  <td className="py-3 px-3 text-xs font-semibold text-[#5b5555]">
+                    {formatFormDisplayTitle(form)}
+                  </td>
+                  <td className="py-3 px-3 whitespace-nowrap text-xs font-mono font-bold tabular-nums">
+                    <span className="text-[#166534]">{y} Yes</span>
+                    <span className="text-[#c9bebe] mx-1.5">·</span>
+                    <span className="text-[#92400e]">{m} Maybe</span>
+                    <span className="text-[#c9bebe] mx-1.5">·</span>
+                    <span className="text-[#912018]">{n} No</span>
+                  </td>
+                  <td className="py-3 px-5 text-right text-xs text-[#6e6767] whitespace-nowrap">
+                    {formatTimestamp(submission.submittedAt, submission.submittedAtIso)}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -635,6 +750,8 @@ export function DashboardInsights({ entries, onOpenForm }: DashboardInsightsProp
           )}
         </div>
       </section>
+      </>
+      )}
     </div>
   );
 }

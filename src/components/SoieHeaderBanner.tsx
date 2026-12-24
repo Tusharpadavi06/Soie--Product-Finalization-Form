@@ -11,23 +11,24 @@ export function SoieHeaderBanner({ subtitle, compact = false }: SoieHeaderBanner
   return (
     <div
       className={`w-full bg-[#efa4a9] border-b border-[#e39399] ${
-        compact ? 'px-6 py-5 sm:px-10' : 'px-6 py-8 sm:px-12 sm:py-10'
+        compact ? 'px-4 sm:px-8 py-4 sm:py-5' : 'px-5 sm:px-10 py-6 sm:py-8'
       }`}
     >
-      <div className="max-w-5xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center">
+      <div className="w-full grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+        {/* Left corner: SOIE Logo */}
+        <div className="flex items-center justify-center sm:justify-start">
           {!logoFailed ? (
             <img
               src="/assets/aistudio/Soie_Logo_b0c116bc.png"
               alt="SOIE SWA"
               referrerPolicy="no-referrer"
               onError={() => setLogoFailed(true)}
-              className={`${compact ? 'h-10 sm:h-12' : 'h-14 sm:h-20'} w-auto object-contain select-none`}
+              className={`${compact ? 'h-9 sm:h-11' : 'h-12 sm:h-16'} w-auto object-contain select-none`}
               draggable={false}
             />
           ) : (
             <span
-              className="font-serif text-4xl tracking-widest text-[#363333] font-semibold"
+              className="font-serif text-3xl sm:text-4xl tracking-widest text-[#363333] font-semibold"
               style={{ fontFamily: 'var(--font-display)' }}
             >
               SOIE
@@ -35,21 +36,25 @@ export function SoieHeaderBanner({ subtitle, compact = false }: SoieHeaderBanner
           )}
         </div>
 
-        <div className="sm:text-right">
+        {/* Center: Product Selection Form */}
+        <div className="text-center">
           <h1
             className={`${
-              compact ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
-            } font-semibold tracking-tight text-[#363333] text-balance leading-tight`}
+              compact ? 'text-xl sm:text-3xl' : 'text-2xl sm:text-4xl'
+            } font-semibold tracking-tight text-[#363333] leading-tight whitespace-nowrap`}
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            Product Finalisation Form
+            Product Selection Form
           </h1>
           {subtitle && (
-            <p className="mt-1 text-sm text-[#4a3739] font-medium">
+            <p className="mt-0.5 text-xs sm:text-sm text-[#4a3739] font-medium">
               {subtitle}
             </p>
           )}
         </div>
+
+        {/* Right spacer to keep title centered on desktop */}
+        <div className="hidden sm:block" aria-hidden="true" />
       </div>
     </div>
   );

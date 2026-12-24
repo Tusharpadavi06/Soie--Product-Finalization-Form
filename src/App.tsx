@@ -68,6 +68,8 @@ export default function App() {
   const [pendingDeleteForm, setPendingDeleteForm] = useState<ProductForm | null>(null);
   const [deletingForm, setDeletingForm] = useState(false);
   const [stylesModalForm, setStylesModalForm] = useState<ProductForm | null>(null);
+  const [insightUserFilter, setInsightUserFilter] = useState('all');
+  const [insightStyleFilter, setInsightStyleFilter] = useState('all');
 
   const getAllStyleNumbers = (f: ProductForm): string[] =>
     Array.from(new Set(f.specItems.map((s) => s.title.trim()).filter(Boolean)));
@@ -211,13 +213,55 @@ export default function App() {
     [forms],
   );
 
+  const userOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    allSubmissions.forEach(({ submission }) => {
+      const key = (submission.customerEmail || submission.customerName).trim().toLowerCase();
+      if (!key) return;
+      const label = submission.customerName?.trim() || submission.customerEmail?.trim() || 'Anonymous';
+      if (!map.has(key)) map.set(key, label);
+    });
+    return Array.from(map.entries())
+      .map(([key, label]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [allSubmissions]);
+
+  const styleOptions = useMemo(() => {
+    const set = new Set<string>();
+    forms.forEach((f) =>
+      f.specItems.forEach((item) => {
+        const s = item.title.trim();
+        if (s) set.add(s);
+      }),
+    );
+    allSubmissions.forEach(({ submission }) =>
+      submission.itemFeedback.forEach((fb) => {
+        const s = (fb.styleNo || fb.specTitle || '').trim();
+        if (s) set.add(s);
+      }),
+    );
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [forms, allSubmissions]);
+
   const feedbackSummary = useMemo(() => {
     let yesItems = 0;
     let maybeItems = 0;
     let noItems = 0;
+    let matchedSubmissions = 0;
 
     allSubmissions.forEach(({ submission }) => {
-      submission.itemFeedback.forEach((fb) => {
+      const reviewerKey = (submission.customerEmail || submission.customerName).trim().toLowerCase();
+      if (insightUserFilter !== 'all' && reviewerKey !== insightUserFilter) return;
+
+      const relevant = submission.itemFeedback.filter((fb) => {
+        if (insightStyleFilter === 'all') return true;
+        const styleNo = (fb.styleNo || fb.specTitle || 'Untitled').trim();
+        return styleNo === insightStyleFilter;
+      });
+      if (relevant.length === 0) return;
+
+      matchedSubmissions += 1;
+      relevant.forEach((fb) => {
         const d = normalizeDecision(fb.decision);
         if (d === 'yes') yesItems += 1;
         else if (d === 'maybe') maybeItems += 1;
@@ -230,12 +274,13 @@ export default function App() {
 
     return {
       totalItems,
+      matchedSubmissions,
       yesItems,
       maybeItems,
       noItems,
       approvalRate,
     };
-  }, [allSubmissions]);
+  }, [allSubmissions, insightUserFilter, insightStyleFilter]);
 
   const selectedForm = useMemo(
     () => forms.find((f) => f.id === selectedFormId) ?? null,
@@ -254,36 +299,23 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#faf8f7] flex flex-col">
-      {/* Top 3-Zone Bar */}
-      <header className="bg-white border-b border-[#e7e0df]">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedFormId(null);
-              setView('dashboard');
-            }}
-            aria-label="SOIE"
-            className="flex items-center shrink-0"
-          >
-            <img
-              src="/assets/aistudio/Soie_Logo_b0c116bc.png"
-              alt="SOIE SWA"
-              referrerPolicy="no-referrer"
-              className="h-7 sm:h-8 w-auto object-contain select-none"
-              draggable={false}
-            />
-          </button>
+      {/* Header image at the very top — nothing above it */}
+      <SoieHeaderBanner compact />
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#6e6767]">
+      {/* Navigation bar BELOW header image — no duplicate logo */}
+      <nav className="bg-white border-b border-[#e7e0df]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-12 sm:h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4 sm:gap-6 text-sm font-semibold text-[#6e6767]">
             <button
               type="button"
               onClick={() => {
                 setSelectedFormId(null);
                 setView('dashboard');
               }}
-              className={`hover:text-[#363333] transition-colors whitespace-nowrap shrink-0 ${
-                view === 'dashboard' ? 'text-[#363333]' : ''
+              className={`hover:text-[#363333] transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
+                view === 'dashboard' || view === 'detail'
+                  ? 'text-[#9b4b54] border-[#9b4b54]'
+                  : 'border-transparent'
               }`}
             >
               Forms
@@ -294,21 +326,23 @@ export default function App() {
                 setEditingForm(null);
                 setView('create');
               }}
-              className={`hover:text-[#363333] transition-colors whitespace-nowrap shrink-0 ${
-                view === 'create' && !editingForm ? 'text-[#363333]' : ''
+              className={`hover:text-[#363333] transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
+                view === 'create'
+                  ? 'text-[#9b4b54] border-[#9b4b54]'
+                  : 'border-transparent'
               }`}
             >
               New Form
             </button>
-          </nav>
+          </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors whitespace-nowrap shrink-0"
             >
-              <Settings className="w-4 h-4 text-[#6e6767]" />
+              <Settings className="w-3.5 h-3.5 text-[#6e6767]" />
               Settings
             </button>
             <button
@@ -317,17 +351,14 @@ export default function App() {
                 setEditingForm(null);
                 setView('create');
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-md transition-colors whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               Create Form
             </button>
           </div>
         </div>
-      </header>
-
-      {/* Hide duplicate compact banner on New Form so the full Google-Form header image stands out */}
-      {view !== 'create' && <SoieHeaderBanner compact />}
+      </nav>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 sm:py-10">
         {view === 'create' ? (
@@ -397,7 +428,7 @@ export default function App() {
             <section className="max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
                 <div>
-                  <p className="text-[11px] font-medium text-[#6e6767]">Total Forms</p>
+                  <p className="text-[11px] font-bold text-[#363333]">Total Forms</p>
                   <p className="text-[11px] text-[#9c9292] tabular-nums">
                     {activeFormCount} active
                   </p>
@@ -406,18 +437,20 @@ export default function App() {
               </div>
               <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
                 <div>
-                  <p className="text-[11px] font-medium text-[#6e6767]">Feedback</p>
+                  <p className="text-[11px] font-bold text-[#363333]">Feedback</p>
                   <p className="text-[11px] text-[#9c9292] tabular-nums">
                     {feedbackSummary.totalItems} items
                   </p>
                 </div>
                 <p className="text-xl font-bold text-[#363333] tabular-nums">
-                  {totalSubmissions}
+                  {insightUserFilter === 'all' && insightStyleFilter === 'all'
+                    ? totalSubmissions
+                    : feedbackSummary.matchedSubmissions}
                 </p>
               </div>
               <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
                 <div>
-                  <p className="text-[11px] font-medium text-[#166534]">Yes</p>
+                  <p className="text-[11px] font-bold text-[#166534]">Yes</p>
                   <p className="text-[11px] text-[#6e6767] tabular-nums">
                     {feedbackSummary.yesItems} approved
                   </p>
@@ -428,7 +461,7 @@ export default function App() {
               </div>
               <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
                 <div>
-                  <p className="text-[11px] font-medium text-[#6e6767]">Maybe / No</p>
+                  <p className="text-[11px] font-bold text-[#363333]">Maybe / No</p>
                   <p className="text-[11px] text-[#9c9292]">Count</p>
                 </div>
                 <p className="text-xl font-bold tabular-nums">
@@ -439,9 +472,15 @@ export default function App() {
               </div>
             </section>
 
-            {/* Full Insights Dashboard: Style-Wise Yes/Maybe/No, Color Counts, Reviewer Insights */}
+            {/* Full Insights Dashboard: Filterable by User & Product Style */}
             <DashboardInsights
               entries={allSubmissions}
+              userOptions={userOptions}
+              styleOptions={styleOptions}
+              selectedUser={insightUserFilter}
+              selectedStyle={insightStyleFilter}
+              onUserChange={setInsightUserFilter}
+              onStyleChange={setInsightStyleFilter}
               onOpenForm={(formId) => {
                 setSelectedFormId(formId);
                 setView('detail');
@@ -499,7 +538,7 @@ export default function App() {
                     style={{ fontFamily: 'var(--font-display)' }}
                   >
                     {forms.length === 0
-                      ? 'Create your first Product Finalisation Form'
+                      ? 'Create your first Product Selection Form'
                       : 'No forms match your search'}
                   </h3>
                   <p className="mt-2 text-sm text-[#6e6767] max-w-md mx-auto">
