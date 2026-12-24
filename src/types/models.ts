@@ -40,8 +40,18 @@ export const FEEDBACK_REASONS = [
   'Other',
 ] as const;
 
+export const COLOR_OPTIONS = [
+  'White',
+  'Black',
+  'Nude',
+  'Light Shade',
+  'Medium Shade',
+  'Dark Shade',
+  'Melange',
+] as const;
+
 export type FormStatus = 'active' | 'closed';
-export type SpecDecision = 'like' | 'dislike';
+export type SpecDecision = 'yes' | 'no' | 'like' | 'dislike';
 export type OverallDecision = 'approved' | 'approved_with_comments' | 'changes_required';
 export type SignatureType = 'drawn' | 'typed';
 
@@ -86,7 +96,15 @@ export interface FormAsset {
 export interface SpecItemFeedback {
   specId: string;
   specTitle: string;
+  styleNo?: string;
+  description?: string;
   decision: SpecDecision;
+  justification?: string;
+  colorCount?: number;
+  colors?: string[];
+  otherColor?: string;
+  remark?: string;
+  // Backwards-compatible fields for older submissions
   reason: string;
   comment: string;
 }

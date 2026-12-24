@@ -188,11 +188,36 @@ export async function downloadSubmissionPdf(
     const fb = submission.itemFeedback.find((item) => item.specId === spec.id);
     const imgData = spec.assetId ? assetDataUrls[spec.assetId] : undefined;
 
-    const descLines = doc.splitTextToSize(spec.description || spec.question || '', contentWidth - (imgData ? 140 : 28)) as string[];
-    const commentText = fb?.comment || 'No additional comment';
-    const commentLines = doc.splitTextToSize(commentText, contentWidth - (imgData ? 140 : 28)) as string[];
-    const reasonText = fb?.reason || '-';
-    const cardHeight = Math.max(imgData ? 116 : 80, 62 + descLines.length * 11 + commentLines.length * 11 + 14);
+    const isApproved = fb?.decision === 'yes' || fb?.decision === 'like';
+    const decisionLabel = isApproved ? 'YES — READY TO LAUNCH' : 'NO — HOLD / REJECT';
+    const decColor = isApproved ? APPROVE_RGB : REJECT_RGB;
+    const justificationText = fb?.justification || fb?.reason || '-';
+    const remarkText = fb?.remark || fb?.comment || '-';
+    const colorList = Array.isArray(fb?.colors) ? [...fb.colors] : [];
+    if (fb?.otherColor) colorList.push(`Other: ${fb.otherColor}`);
+    const colorsLine =
+      isApproved && (fb?.colorCount || colorList.length > 0)
+        ? `${fb?.colorCount ?? 0} colour(s)${colorList.length > 0 ? ` — ${colorList.join(', ')}` : ''}`
+        : '';
+
+    const textColW = contentWidth - (imgData ? 142 : 28);
+    const descLines = spec.description ? (doc.splitTextToSize(spec.description, textColW) as string[]) : [];
+    const justLines = doc.splitTextToSize(`Justification: ${justificationText}`, textColW) as string[];
+    const colorLines = colorsLine ? (doc.splitTextToSize(`Colorways: ${colorsLine}`, textColW) as string[]) : [];
+    const remarkLines = doc.splitTextToSize(`Remark: ${remarkText}`, textColW) as string[];
+
+    const cardHeight = Math.max(
+      imgData ? 124 : 92,
+      46 +
+        descLines.length * 11 +
+        (descLines.length ? 4 : 0) +
+        justLines.length * 11 +
+        4 +
+        colorLines.length * 11 +
+        (colorLines.length ? 4 : 0) +
+        remarkLines.length * 11 +
+        14,
+    );
 
     ensureSpace(cardHeight + 14);
 
@@ -201,13 +226,11 @@ export async function downloadSubmissionPdf(
     doc.roundedRect(margin, y, contentWidth, cardHeight, 4, 4, 'FD');
 
     let textX = margin + 14;
-    const textWidth = imgData ? contentWidth - 144 : contentWidth - 28;
-
     if (imgData) {
       try {
         const dims = await getImageDimensions(imgData);
         const boxW = 104;
-        const boxH = Math.min(92, cardHeight - 24);
+        const boxH = Math.min(96, cardHeight - 24);
         const ratio = Math.min(boxW / dims.width, boxH / dims.height);
         const drawW = dims.width * ratio;
         const drawH = dims.height * ratio;
@@ -217,7 +240,7 @@ export async function downloadSubmissionPdf(
         doc.rect(margin + 12, y + 12, boxW, boxH, 'F');
         doc.addImage(imgData, 'JPEG', imgX, imgY, drawW, drawH);
       } catch {
-        // Ignore bad image data safely
+        // Ignore unreadable image safely
       }
       textX = margin + 130;
     }
@@ -225,33 +248,39 @@ export async function downloadSubmissionPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(...INK_RGB);
-    doc.text(`${i + 1}. ${spec.title}`, textX, y + 22);
+    doc.text(`${i + 1}. Style ${spec.title}`, textX, y + 22);
 
-    const decisionLabel = fb?.decision === 'dislike' ? 'DISLIKE / CHANGES REQUESTED' : 'LIKE / APPROVED';
-    const decColor = fb?.decision === 'dislike' ? REJECT_RGB : APPROVE_RGB;
     doc.setFontSize(8.2);
     doc.setTextColor(...decColor);
     doc.text(decisionLabel, margin + contentWidth - 14, y + 22, { align: 'right' });
 
     let ty = y + 36;
-    if (descLines.length > 0 && (spec.description || spec.question)) {
+    if (descLines.length > 0) {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.8);
+      doc.setFontSize(8.6);
       doc.setTextColor(...MUTED_RGB);
       doc.text(descLines, textX, ty);
-      ty += descLines.length * 11 + 6;
+      ty += descLines.length * 11 + 4;
     }
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(...INK_RGB);
-    doc.text(`Reason: ${reasonText}`, textX, ty);
-    ty += 14;
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.8);
     doc.setTextColor(...INK_RGB);
-    doc.text(commentLines, textX, ty);
+    doc.text(justLines, textX, ty);
+    ty += justLines.length * 11 + 4;
+
+    if (colorLines.length > 0) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.6);
+      doc.setTextColor(...INK_RGB);
+      doc.text(colorLines, textX, ty);
+      ty += colorLines.length * 11 + 4;
+    }
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.6);
+    doc.setTextColor(...MUTED_RGB);
+    doc.text(remarkLines, textX, ty);
 
     y += cardHeight + 12;
   }
@@ -351,62 +380,56 @@ export function downloadSubmissionsCsv(
 
   const headers = [
     'Submitted At',
-    'Product / Style Title',
-    'Style Number / Code',
+    'Form Title',
     'Customer Name',
     'Customer Email',
-    'Overall Status',
-    'Tentative Color Count',
-    'Colorway Notes',
-    'General Comment',
-    'Item Decisions',
-    'Reasons',
-    'Item Comments',
+    'Style No.',
+    'Description',
+    'Approved for Launch',
+    'Justification (Why Yes / Why No)',
+    'No. of Colors to Launch',
+    'Colors Selected',
+    'Other Color (Specify)',
+    'Remark',
     'Signed Name',
-    'Signature Type',
-    'Locked',
     'Submission ID',
   ];
 
-  const rows = submissions.map((s) => {
-    const decisions = s.itemFeedback
-      .map((item) => `${item.specTitle}: ${item.decision === 'dislike' ? 'Dislike' : 'Like'}`)
-      .join(' | ');
-    const reasons = s.itemFeedback
-      .map((item) => `${item.specTitle}: ${item.reason || '-'}`)
-      .join(' | ');
-    const comments = s.itemFeedback
-      .map((item) => `${item.specTitle}: ${item.comment || '-'}`)
-      .join(' | ');
-    return [
-      formatTimestamp(s.submittedAt, s.submittedAtIso),
-      form.title,
-      form.styleCode || form.poNumber,
-      s.customerName,
-      s.customerEmail,
-      formatOverallStatus(s.overallStatus),
-      s.tentativeColorCount,
-      s.colorwayNotes,
-      s.generalComment,
-      decisions,
-      reasons,
-      comments,
-      s.signedName,
-      s.signatureType,
-      s.isLocked ? 'Yes' : 'No',
-      s.id,
-    ]
-      .map(escapeCsv)
-      .join(',');
+  const rows: string[] = [];
+  submissions.forEach((s) => {
+    const submittedText = formatTimestamp(s.submittedAt, s.submittedAtIso);
+    s.itemFeedback.forEach((item) => {
+      const isApproved = item.decision === 'yes' || item.decision === 'like';
+      rows.push(
+        [
+          submittedText,
+          form.title,
+          s.customerName,
+          s.customerEmail,
+          item.styleNo || item.specTitle,
+          item.description || '',
+          isApproved ? 'Yes' : 'No',
+          item.justification || item.reason || '',
+          isApproved ? (item.colorCount ?? '') : '',
+          isApproved && Array.isArray(item.colors) ? item.colors.join(', ') : '',
+          isApproved ? (item.otherColor || '') : '',
+          item.remark || item.comment || '',
+          s.signedName,
+          s.id,
+        ]
+          .map(escapeCsv)
+          .join(','),
+      );
+    });
   });
 
   const csvContent = [headers.map(escapeCsv).join(','), ...rows].join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  const safeStyle = (form.styleCode || form.poNumber || 'form').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeName = (form.title || 'feedback').replace(/[^a-zA-Z0-9_-]/g, '_');
   link.href = url;
-  link.download = `SOIE_Feedback_${safeStyle}.csv`;
+  link.download = `SOIE_Feedback_${safeName}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

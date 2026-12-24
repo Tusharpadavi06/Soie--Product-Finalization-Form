@@ -469,29 +469,46 @@ export function FormDetailView({
                         <table className="w-full text-sm text-left">
                           <thead>
                             <tr className="border-b border-[#e7e0df] bg-[#faf8f7] text-xs font-semibold text-[#6e6767]">
-                              <th className="py-2.5 px-4">Specification Item</th>
-                              <th className="py-2.5 px-4">Decision</th>
-                              <th className="py-2.5 px-4">Reason</th>
-                              <th className="py-2.5 px-4">Comment</th>
+                              <th className="py-2.5 px-4">Style No.</th>
+                              <th className="py-2.5 px-3">Approved</th>
+                              <th className="py-2.5 px-3">Justification</th>
+                              <th className="py-2.5 px-3">Colors</th>
+                              <th className="py-2.5 px-4">Remark</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#efe9e8]">
-                            {sub.itemFeedback.map((fb) => (
-                              <tr key={fb.specId}>
-                                <td className="py-3 px-4 font-medium text-[#363333]">{fb.specTitle}</td>
-                                <td className="py-3 px-4 whitespace-nowrap">
-                                  <span
-                                    className={`text-xs font-semibold ${
-                                      fb.decision === 'dislike' ? 'text-[#912018]' : 'text-[#166534]'
-                                    }`}
-                                  >
-                                    {fb.decision === 'dislike' ? 'Dislike' : 'Like'}
-                                  </span>
-                                </td>
-                                <td className="py-3 px-4 text-[#5b5555]">{fb.reason || '—'}</td>
-                                <td className="py-3 px-4 text-[#5b5555]">{fb.comment || '—'}</td>
-                              </tr>
-                            ))}
+                            {sub.itemFeedback.map((fb) => {
+                              const isYes = fb.decision === 'yes' || fb.decision === 'like';
+                              const list = Array.isArray(fb.colors) ? [...fb.colors] : [];
+                              if (fb.otherColor) list.push(`Other: ${fb.otherColor}`);
+                              return (
+                                <tr key={fb.specId}>
+                                  <td className="py-3 px-4 font-mono font-semibold text-[#363333] whitespace-nowrap">
+                                    {fb.styleNo || fb.specTitle}
+                                  </td>
+                                  <td className="py-3 px-3 whitespace-nowrap">
+                                    <span
+                                      className={`text-xs font-bold ${
+                                        isYes ? 'text-[#166534]' : 'text-[#912018]'
+                                      }`}
+                                    >
+                                      {isYes ? 'Yes' : 'No'}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-3 text-[#5b5555]">
+                                    {fb.justification || fb.reason || '—'}
+                                  </td>
+                                  <td className="py-3 px-3 text-xs text-[#5b5555]">
+                                    {isYes
+                                      ? `${fb.colorCount ?? 0}${list.length > 0 ? ` — ${list.join(', ')}` : ''}`
+                                      : '—'}
+                                  </td>
+                                  <td className="py-3 px-4 text-[#5b5555]">
+                                    {fb.remark || fb.comment || '—'}
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>

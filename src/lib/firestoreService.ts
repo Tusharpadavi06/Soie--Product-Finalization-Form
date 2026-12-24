@@ -440,13 +440,36 @@ export async function submitCustomerFeedback(input: SubmitFeedbackInput): Promis
 
   const sanitizedFeedback: SpecItemFeedback[] = input.itemFeedback
     .slice(0, SCHEMA_LIMITS.maxSpecItems)
-    .map((item) => ({
-      specId: clamp(item.specId, 128),
-      specTitle: clamp(item.specTitle, 120),
-      decision: item.decision === 'dislike' ? 'dislike' : 'like',
-      reason: clamp(item.reason, SCHEMA_LIMITS.itemReasonMax),
-      comment: clamp(item.comment, SCHEMA_LIMITS.itemCommentMax),
-    }));
+    .map((item) => {
+      const normalizedDecision =
+        item.decision === 'no' || item.decision === 'dislike' ? 'no' : 'yes';
+      const justification = clamp(item.justification ?? item.reason ?? '', SCHEMA_LIMITS.itemCommentMax);
+      const remark = clamp(item.remark ?? item.comment ?? '', SCHEMA_LIMITS.itemCommentMax);
+      const colors = Array.isArray(item.colors)
+        ? item.colors.map((c) => clamp(String(c), 60)).filter(Boolean).slice(0, 12)
+        : [];
+      const otherColor = clamp(item.otherColor ?? '', 200);
+      const countNum = Math.round(Number(item.colorCount ?? 0));
+      const colorCount =
+        normalizedDecision === 'yes' && Number.isInteger(countNum) && countNum > 0
+          ? Math.min(countNum, SCHEMA_LIMITS.maxColorCount)
+          : 0;
+
+      return {
+        specId: clamp(item.specId, 128),
+        specTitle: clamp(item.specTitle, 120),
+        styleNo: clamp(item.styleNo ?? item.specTitle, 120),
+        description: clamp(item.description ?? '', 600),
+        decision: normalizedDecision,
+        justification,
+        colorCount,
+        colors,
+        otherColor,
+        remark,
+        reason: justification.slice(0, SCHEMA_LIMITS.itemReasonMax),
+        comment: remark,
+      };
+    });
 
   if (sanitizedFeedback.length === 0) {
     throw new Error('Please review at least one specification item.');
