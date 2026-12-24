@@ -544,7 +544,11 @@ export async function submitCustomerFeedback(input: SubmitFeedbackInput): Promis
     .slice(0, SCHEMA_LIMITS.maxSpecItems)
     .map((item) => {
       const normalizedDecision =
-        item.decision === 'no' || item.decision === 'dislike' ? 'no' : 'yes';
+        item.decision === 'maybe'
+          ? 'maybe'
+          : item.decision === 'no' || item.decision === 'dislike'
+            ? 'no'
+            : 'yes';
       const justification = clamp(item.justification ?? item.reason ?? '', SCHEMA_LIMITS.itemCommentMax);
       const remark = clamp(item.remark ?? item.comment ?? '', SCHEMA_LIMITS.itemCommentMax);
       const colors = Array.isArray(item.colors)

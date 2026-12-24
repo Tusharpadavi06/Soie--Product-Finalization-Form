@@ -19,8 +19,9 @@ import {
 import { parseFriendlyError } from '../lib/firebase';
 import { downloadSubmissionPdf, downloadSubmissionsCsv } from '../lib/pdfExport';
 import {
-  formatOverallStatus,
+  formatFormDisplayTitle,
   formatTimestamp,
+  normalizeDecision,
   type FormSubmission,
   type ProductForm,
 } from '../types/models';
@@ -154,7 +155,7 @@ export function FormDetailView({
             className="text-3xl font-semibold text-[#363333] tracking-tight"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            {form.title}
+            {formatFormDisplayTitle(form)}
           </h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6e6767]">
             <span className="font-mono text-[#363333]">
@@ -267,20 +268,16 @@ export function FormDetailView({
                         <span className="text-xs text-[#6e6767]">{sub.customerEmail}</span>
                       </div>
                       <div className="mt-1 flex items-center gap-2 text-xs text-[#6e6767] flex-wrap">
-                        <span
-                          className={`font-medium ${
-                            sub.overallStatus === 'approved'
-                              ? 'text-[#166534]'
-                              : sub.overallStatus === 'changes_required'
-                                ? 'text-[#912018]'
-                                : 'text-[#92400e]'
-                          }`}
-                        >
-                          {formatOverallStatus(sub.overallStatus)}
+                        <span className="font-semibold text-[#166534] tabular-nums">
+                          {sub.itemFeedback.filter((fb) => normalizeDecision(fb.decision) === 'yes').length} Yes
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">
-                          {sub.tentativeColorCount} tentative colour(s)
+                        <span className="font-semibold text-[#92400e] tabular-nums">
+                          {sub.itemFeedback.filter((fb) => normalizeDecision(fb.decision) === 'maybe').length} Maybe
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-[#912018] tabular-nums">
+                          {sub.itemFeedback.filter((fb) => normalizeDecision(fb.decision) === 'no').length} No
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono">{formatTimestamp(sub.submittedAt, sub.submittedAtIso)}</span>
@@ -353,7 +350,8 @@ export function FormDetailView({
                           </thead>
                           <tbody className="divide-y divide-[#efe9e8]">
                             {sub.itemFeedback.map((fb) => {
-                              const isYes = fb.decision === 'yes' || fb.decision === 'like';
+                              const norm = normalizeDecision(fb.decision);
+                              const isYes = norm === 'yes';
                               const list = Array.isArray(fb.colors) ? [...fb.colors] : [];
                               if (fb.otherColor) list.push(`Other: ${fb.otherColor}`);
                               return (
@@ -364,10 +362,14 @@ export function FormDetailView({
                                   <td className="py-3 px-3 whitespace-nowrap">
                                     <span
                                       className={`text-xs font-bold ${
-                                        isYes ? 'text-[#166534]' : 'text-[#912018]'
+                                        norm === 'yes'
+                                          ? 'text-[#166534]'
+                                          : norm === 'maybe'
+                                            ? 'text-[#92400e]'
+                                            : 'text-[#912018]'
                                       }`}
                                     >
-                                      {isYes ? 'Yes' : 'No'}
+                                      {norm === 'yes' ? 'Yes' : norm === 'maybe' ? 'Maybe' : 'No'}
                                     </span>
                                   </td>
                                   <td className="py-3 px-3 text-[#5b5555]">

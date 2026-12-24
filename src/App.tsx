@@ -7,9 +7,11 @@ import {
   Search,
   Settings,
   Trash2,
+  X,
 } from 'lucide-react';
 import { ConfirmModal } from './components/ConfirmModal';
 import { CustomerFormView } from './components/CustomerFormView';
+import { DashboardInsights } from './components/DashboardInsights';
 import { FormBuilderView } from './components/FormBuilderView';
 import { FormDetailView } from './components/FormDetailView';
 import { SettingsModal } from './components/SettingsModal';
@@ -25,9 +27,10 @@ import {
   listFormSubmissions,
 } from './lib/firestoreService';
 import {
-  COLOR_OPTIONS,
   DEFAULT_GOOGLE_SHEET_ID,
+  formatFormDisplayTitle,
   formatTimestamp,
+  normalizeDecision,
   type FormSubmission,
   type ProductForm,
 } from './types/models';
@@ -64,17 +67,12 @@ export default function App() {
   const [editingForm, setEditingForm] = useState<ProductForm | null>(null);
   const [pendingDeleteForm, setPendingDeleteForm] = useState<ProductForm | null>(null);
   const [deletingForm, setDeletingForm] = useState(false);
+  const [stylesModalForm, setStylesModalForm] = useState<ProductForm | null>(null);
 
   const getAllStyleNumbers = (f: ProductForm): string[] =>
     Array.from(new Set(f.specItems.map((s) => s.title.trim()).filter(Boolean)));
 
-  const getFormDisplayTitle = (f: ProductForm): string => {
-    const count = f.specItems.length;
-    if (count > 1 && /\(\+\d+ more\)$/i.test(f.title)) {
-      return `${count} Styles Review`;
-    }
-    return f.title;
-  };
+  const getFormDisplayTitle = (f: ProductForm): string => formatFormDisplayTitle(f);
 
   useEffect(() => {
     testConnection();
@@ -215,54 +213,27 @@ export default function App() {
 
   const feedbackSummary = useMemo(() => {
     let yesItems = 0;
+    let maybeItems = 0;
     let noItems = 0;
-    let approvedColorTotal = 0;
-    let approvedWithCount = 0;
-    const colorCounts = new Map<string, number>();
-    COLOR_OPTIONS.forEach((c) => colorCounts.set(c, 0));
-    colorCounts.set('Other', 0);
 
     allSubmissions.forEach(({ submission }) => {
       submission.itemFeedback.forEach((fb) => {
-        const isYes = fb.decision === 'yes' || fb.decision === 'like';
-        if (isYes) {
-          yesItems += 1;
-          const cc = Number(fb.colorCount) || 0;
-          if (cc > 0) {
-            approvedColorTotal += cc;
-            approvedWithCount += 1;
-          }
-          if (Array.isArray(fb.colors)) {
-            fb.colors.forEach((c) => colorCounts.set(c, (colorCounts.get(c) ?? 0) + 1));
-          }
-          if (fb.otherColor?.trim()) {
-            colorCounts.set('Other', (colorCounts.get('Other') ?? 0) + 1);
-          }
-        } else {
-          noItems += 1;
-        }
+        const d = normalizeDecision(fb.decision);
+        if (d === 'yes') yesItems += 1;
+        else if (d === 'maybe') maybeItems += 1;
+        else noItems += 1;
       });
     });
 
-    const totalItems = yesItems + noItems;
+    const totalItems = yesItems + maybeItems + noItems;
     const approvalRate = totalItems > 0 ? Math.round((yesItems / totalItems) * 100) : 0;
-    const avgColors =
-      approvedWithCount > 0 ? (approvedColorTotal / approvedWithCount).toFixed(1) : '0';
-    const topColors = Array.from(colorCounts.entries())
-      .map(([name, count]) => ({ name, count }))
-      .filter((r) => r.count > 0)
-      .sort((a, b) => b.count - a.count);
-    const maxColor = Math.max(1, ...topColors.map((c) => c.count));
 
     return {
-      total: allSubmissions.length,
       totalItems,
       yesItems,
+      maybeItems,
       noItems,
       approvalRate,
-      avgColors,
-      topColors,
-      maxColor,
     };
   }, [allSubmissions]);
 
@@ -422,185 +393,60 @@ export default function App() {
               </div>
             )}
 
-            {/* Feedback Summary Dashboard */}
-            <section className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#e7e0df] border border-[#e7e0df] rounded-lg overflow-hidden">
-              <div className="bg-white px-5 py-5">
-                <p className="text-xs font-medium text-[#6e6767]">Total Forms</p>
-                <p className="mt-1.5 text-3xl font-semibold text-[#363333] tabular-nums">
-                  {forms.length}
-                </p>
+            {/* Compact KPI Row */}
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#e7e0df] border border-[#e7e0df] rounded-lg overflow-hidden shadow-2xs">
+              <div className="bg-white px-4 py-3 flex items-baseline justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-medium text-[#6e6767]">Total Forms</p>
+                  <p className="text-[11px] text-[#9c9292] tabular-nums">
+                    {activeFormCount} active
+                  </p>
+                </div>
+                <p className="text-2xl font-bold text-[#363333] tabular-nums">{forms.length}</p>
               </div>
-              <div className="bg-white px-5 py-5">
-                <p className="text-xs font-medium text-[#6e6767]">Active Links</p>
-                <p className="mt-1.5 text-3xl font-semibold text-[#363333] tabular-nums">
-                  {activeFormCount}
-                </p>
-              </div>
-              <div className="bg-white px-5 py-5">
-                <p className="text-xs font-medium text-[#6e6767]">Total Feedback</p>
-                <p className="mt-1.5 text-3xl font-semibold text-[#363333] tabular-nums">
+              <div className="bg-white px-4 py-3 flex items-baseline justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-medium text-[#6e6767]">Total Feedback</p>
+                  <p className="text-[11px] text-[#9c9292] tabular-nums">
+                    {feedbackSummary.totalItems} items
+                  </p>
+                </div>
+                <p className="text-2xl font-bold text-[#363333] tabular-nums">
                   {totalSubmissions}
                 </p>
               </div>
-              <div className="bg-white px-5 py-5">
-                <p className="text-xs font-medium text-[#6e6767]">Approval Rate</p>
-                <p className="mt-1.5 text-3xl font-semibold text-[#363333] tabular-nums">
+              <div className="bg-white px-4 py-3 flex items-baseline justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-medium text-[#166534]">Approved (Yes)</p>
+                  <p className="text-[11px] text-[#6e6767] tabular-nums">
+                    {feedbackSummary.yesItems} Yes
+                  </p>
+                </div>
+                <p className="text-2xl font-bold text-[#166534] tabular-nums">
                   {feedbackSummary.approvalRate}%
+                </p>
+              </div>
+              <div className="bg-white px-4 py-3 flex items-baseline justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-medium text-[#6e6767]">Maybe / No</p>
+                  <p className="text-[11px] text-[#9c9292]">Count</p>
+                </div>
+                <p className="text-2xl font-bold tabular-nums">
+                  <span className="text-[#92400e]">{feedbackSummary.maybeItems}</span>
+                  <span className="text-[#d8cfce] font-normal mx-1">/</span>
+                  <span className="text-[#912018]">{feedbackSummary.noItems}</span>
                 </p>
               </div>
             </section>
 
-            {/* Decision Breakdown & Recent Feedback */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              <div className="lg:col-span-5 bg-white border border-[#e7e0df] rounded-lg p-6 flex flex-col justify-between gap-5">
-                <div>
-                  <h2 className="text-sm font-semibold text-[#363333]">Feedback Summary</h2>
-                  <p className="mt-0.5 text-xs text-[#6e6767]">
-                    Overview across all submitted customer approvals
-                  </p>
-                </div>
-
-                {feedbackSummary.totalItems === 0 ? (
-                  <p className="text-sm text-[#6e6767] py-4">
-                    No feedback submitted yet. Share a form link from Settings to see approval trends
-                    here.
-                  </p>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="h-3.5 w-full rounded bg-[#f2ecec] overflow-hidden flex">
-                      {feedbackSummary.yesItems > 0 && (
-                        <div
-                          className="h-full bg-[#166534]"
-                          style={{
-                            width: `${(feedbackSummary.yesItems / feedbackSummary.totalItems) * 100}%`,
-                          }}
-                        />
-                      )}
-                      {feedbackSummary.noItems > 0 && (
-                        <div
-                          className="h-full bg-[#b42318]"
-                          style={{
-                            width: `${(feedbackSummary.noItems / feedbackSummary.totalItems) * 100}%`,
-                          }}
-                        />
-                      )}
-                    </div>
-
-                    <div className="space-y-2 text-sm">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#166534] font-semibold">Yes — Ready to launch</span>
-                        <span className="font-mono tabular-nums text-[#363333] font-bold">
-                          {feedbackSummary.yesItems}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#912018] font-semibold">No — Hold / Reject</span>
-                        <span className="font-mono tabular-nums text-[#363333] font-bold">
-                          {feedbackSummary.noItems}
-                        </span>
-                      </div>
-                    </div>
-
-                    {feedbackSummary.topColors.length > 0 && (
-                      <div className="pt-3 border-t border-[#efe9e8] space-y-2">
-                        <p className="text-xs font-bold text-[#363333]">
-                          Tentative Colors Counted
-                        </p>
-                        <div className="space-y-1.5">
-                          {feedbackSummary.topColors.slice(0, 5).map((c) => (
-                            <div key={c.name} className="flex items-center gap-2.5 text-xs">
-                              <span className="w-24 font-medium text-[#5b5555] truncate shrink-0">
-                                {c.name}
-                              </span>
-                              <div className="flex-1 h-2 bg-[#f5f0f0] rounded overflow-hidden">
-                                <div
-                                  className="h-full bg-[#efa4a9] border-r border-[#9b4b54]"
-                                  style={{ width: `${(c.count / feedbackSummary.maxColor) * 100}%` }}
-                                />
-                              </div>
-                              <span className="w-7 text-right font-mono font-semibold text-[#363333] tabular-nums">
-                                {c.count}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="lg:col-span-7 bg-white border border-[#e7e0df] rounded-lg overflow-hidden flex flex-col">
-                <div className="px-6 py-4 border-b border-[#efe9e8]">
-                  <h2 className="text-sm font-semibold text-[#363333]">Recent Feedback</h2>
-                </div>
-                {allSubmissions.length === 0 ? (
-                  <div className="flex-1 px-6 py-10 text-center text-sm text-[#6e6767] flex items-center justify-center">
-                    Customer responses will appear here once submitted and locked.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead>
-                        <tr className="border-b border-[#efe9e8] bg-[#faf8f7] text-xs font-semibold text-[#6e6767]">
-                          <th className="py-2.5 px-5">Customer</th>
-                          <th className="py-2.5 px-3">Style</th>
-                          <th className="py-2.5 px-3">Decision</th>
-                          <th className="py-2.5 px-3 text-right">Colours</th>
-                          <th className="py-2.5 px-5 text-right">Date</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#efe9e8]">
-                        {allSubmissions.slice(0, 6).map(({ submission, form: f }) => {
-                          const yesCnt = submission.itemFeedback.filter(
-                            (fb) => fb.decision === 'yes' || fb.decision === 'like',
-                          ).length;
-                          const noCnt = submission.itemFeedback.length - yesCnt;
-                          return (
-                            <tr
-                              key={submission.id}
-                              onClick={() => {
-                                setSelectedFormId(f.id);
-                                setView('detail');
-                              }}
-                              className="hover:bg-[#fcfafa] cursor-pointer transition-colors"
-                            >
-                              <td className="py-3 px-5">
-                                <span className="font-medium text-[#363333]">
-                                  {submission.customerName}
-                                </span>
-                              </td>
-                              <td className="py-3 px-3 text-xs text-[#5b5555]">
-                                {f.styleCode || f.title}
-                              </td>
-                              <td className="py-3 px-3 whitespace-nowrap text-xs font-semibold">
-                                {yesCnt > 0 && noCnt === 0 ? (
-                                  <span className="text-[#166534]">Yes ({yesCnt})</span>
-                                ) : noCnt > 0 && yesCnt === 0 ? (
-                                  <span className="text-[#912018]">No ({noCnt})</span>
-                                ) : (
-                                  <span>
-                                    <span className="text-[#166534]">{yesCnt} Yes</span>
-                                    <span className="text-[#c9bebe] mx-1">·</span>
-                                    <span className="text-[#912018]">{noCnt} No</span>
-                                  </span>
-                                )}
-                              </td>
-                              <td className="py-3 px-3 text-right font-mono tabular-nums text-[#363333]">
-                                {yesCnt > 0 ? submission.tentativeColorCount : '—'}
-                              </td>
-                              <td className="py-3 px-5 text-right text-xs text-[#6e6767] whitespace-nowrap">
-                                {formatTimestamp(submission.submittedAt, submission.submittedAtIso)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            </section>
+            {/* Full Insights Dashboard: Style-Wise Yes/Maybe/No, Color Counts, Reviewer Insights */}
+            <DashboardInsights
+              entries={allSubmissions}
+              onOpenForm={(formId) => {
+                setSelectedFormId(formId);
+                setView('detail');
+              }}
+            />
 
             {/* Search & Filter Toolbar */}
             <section className="space-y-4">
@@ -707,12 +553,17 @@ export default function App() {
                                   {formatTimestamp(f.createdAt)}
                                 </div>
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-xs text-[#363333] align-top max-w-[260px]">
-                                <div className="break-words leading-relaxed">
-                                  {allStyles.length > 0 ? allStyles.join(', ') : f.styleCode || f.poNumber || '—'}
-                                </div>
+                              <td className="py-3.5 px-4 align-middle">
+                                <button
+                                  type="button"
+                                  onClick={() => setStylesModalForm(f)}
+                                  title="Click to view all style numbers"
+                                  className="inline-flex items-center justify-center min-w-[34px] h-7 px-2.5 rounded-md bg-[#fcf4f5] border border-[#e8c6ca] hover:bg-[#efa4a9]/35 font-mono text-xs font-bold text-[#9b4b54] tabular-nums transition-colors"
+                                >
+                                  {allStyles.length || f.specItems.length}
+                                </button>
                               </td>
-                              <td className="py-3.5 px-4 text-right tabular-nums text-[#5b5555] align-top">
+                              <td className="py-3.5 px-4 text-right tabular-nums text-[#5b5555] align-middle">
                                 {f.specItems.length}
                               </td>
                               <td className="py-3.5 px-4 text-right tabular-nums font-semibold text-[#363333] align-top">
@@ -802,7 +653,7 @@ export default function App() {
         title="Delete this form?"
         description={
           pendingDeleteForm
-            ? `This will permanently delete "${pendingDeleteForm.title}", its photos, and ${submissionCounts[pendingDeleteForm.id] ?? 0} submission(s). This cannot be undone.`
+            ? `This will permanently delete "${getFormDisplayTitle(pendingDeleteForm)}", its photos, and ${submissionCounts[pendingDeleteForm.id] ?? 0} submission(s). This cannot be undone.`
             : ''
         }
         confirmLabel="Delete Form"
@@ -811,6 +662,67 @@ export default function App() {
         onConfirm={handleConfirmDeleteForm}
         onCancel={() => setPendingDeleteForm(null)}
       />
+
+      {/* Style Numbers Detail Modal */}
+      {stylesModalForm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#363333]/45 p-4"
+          onClick={() => setStylesModalForm(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="styles-modal-title"
+        >
+          <div
+            className="w-full max-w-lg max-h-[82vh] flex flex-col bg-white border border-[#e7e0df] rounded-xl shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-[#e7e0df] bg-[#faf8f7] flex items-center justify-between gap-3">
+              <div>
+                <h3
+                  id="styles-modal-title"
+                  className="text-lg font-bold text-[#363333]"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  {getFormDisplayTitle(stylesModalForm)} — Style Numbers ({stylesModalForm.specItems.length})
+                </h3>
+                <p className="text-xs text-[#6e6767]">All styles included in this form</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStylesModalForm(null)}
+                aria-label="Close style numbers"
+                className="p-1.5 text-[#6e6767] hover:text-[#363333] hover:bg-[#efe9e8] rounded-md"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {stylesModalForm.specItems.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="flex items-start gap-2.5 px-3 py-2.5 bg-[#faf8f7] border border-[#e7e0df] rounded-lg"
+                  >
+                    <span className="text-[11px] font-mono font-semibold text-[#8e8484] mt-0.5 tabular-nums w-5 shrink-0">
+                      {idx + 1}.
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-mono font-bold text-[#363333] break-words">
+                        {item.title}
+                      </p>
+                      {item.description && (
+                        <p className="text-[11px] text-[#6e6767] truncate mt-0.5">
+                          {item.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

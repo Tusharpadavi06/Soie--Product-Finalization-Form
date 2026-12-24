@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, ExternalLink, FileSpreadsheet, Link2, Mail, X } from 'lucide-react';
 import { saveUserPreference } from '../lib/firestoreService';
 import { parseFriendlyError } from '../lib/firebase';
-import { DEFAULT_GOOGLE_SHEET_ID, extractSpreadsheetId, type ProductForm } from '../types/models';
+import {
+  DEFAULT_GOOGLE_SHEET_ID,
+  extractSpreadsheetId,
+  formatFormDisplayTitle,
+  type ProductForm,
+} from '../types/models';
 
 interface SettingsModalProps {
   open: boolean;
@@ -201,10 +206,11 @@ export function SettingsModal({
                 {orderedForms.map((f) => {
                   const shareUrl = getShareUrl(f.id);
                   const isFocused = f.id === focusFormId;
+                  const displayTitle = formatFormDisplayTitle(f);
                   const emailHref = `mailto:?subject=${encodeURIComponent(
-                    `SOIE Product Finalisation Form — ${f.title}`,
+                    `SOIE Product Finalisation Form — ${displayTitle}`,
                   )}&body=${encodeURIComponent(
-                    `Please review the garment specifications for "${f.title}", submit your launch approval feedback and digital signature using this read-only link:\n\n${shareUrl}\n\nNote: Once submitted, your feedback will be locked and available as a PDF download.`,
+                    `Please review the garment specifications for "${displayTitle}", submit your launch approval feedback and digital signature using this read-only link:\n\n${shareUrl}\n\nNote: Once submitted, your feedback will be locked and available as a PDF download.`,
                   )}`;
                   return (
                     <div
@@ -217,7 +223,7 @@ export function SettingsModal({
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-[#363333] truncate">{f.title}</p>
+                          <p className="text-sm font-bold text-[#363333] truncate">{displayTitle}</p>
                           <p className="text-[11px] text-[#6e6767] font-mono">
                             {f.specItems.length} item(s) ·{' '}
                             <span

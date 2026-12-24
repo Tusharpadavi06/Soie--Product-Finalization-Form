@@ -1,7 +1,9 @@
 import { jsPDF } from 'jspdf';
 import {
+  formatDecisionShort,
   formatOverallStatus,
   formatTimestamp,
+  normalizeDecision,
   type FormSubmission,
   type ProductForm,
 } from '../types/models';
@@ -188,9 +190,15 @@ export async function downloadSubmissionPdf(
     const fb = submission.itemFeedback.find((item) => item.specId === spec.id);
     const imgData = spec.assetId ? assetDataUrls[spec.assetId] : undefined;
 
-    const isApproved = fb?.decision === 'yes' || fb?.decision === 'like';
-    const decisionLabel = isApproved ? 'YES — READY TO LAUNCH' : 'NO — HOLD / REJECT';
-    const decColor = isApproved ? APPROVE_RGB : REJECT_RGB;
+    const norm = normalizeDecision(fb?.decision);
+    const isApproved = norm === 'yes';
+    const decisionLabel =
+      norm === 'yes'
+        ? 'YES — CAN BE LAUNCHED AS-IS'
+        : norm === 'maybe'
+          ? 'MAYBE — NEEDS REVIEW'
+          : 'NO — HOLD / REJECT';
+    const decColor = norm === 'yes' ? APPROVE_RGB : norm === 'maybe' ? AMBER_RGB : REJECT_RGB;
     const justificationText = fb?.justification || fb?.reason || '-';
     const remarkText = fb?.remark || fb?.comment || '-';
     const colorList = Array.isArray(fb?.colors) ? [...fb.colors] : [];
@@ -399,7 +407,8 @@ export function downloadSubmissionsCsv(
   submissions.forEach((s) => {
     const submittedText = formatTimestamp(s.submittedAt, s.submittedAtIso);
     s.itemFeedback.forEach((item) => {
-      const isApproved = item.decision === 'yes' || item.decision === 'like';
+      const norm = normalizeDecision(item.decision);
+      const isApproved = norm === 'yes';
       rows.push(
         [
           submittedText,
@@ -408,7 +417,7 @@ export function downloadSubmissionsCsv(
           s.customerEmail,
           item.styleNo || item.specTitle,
           item.description || '',
-          isApproved ? 'Yes' : 'No',
+          formatDecisionShort(norm),
           item.justification || item.reason || '',
           isApproved ? (item.colorCount ?? '') : '',
           isApproved && Array.isArray(item.colors) ? item.colors.join(', ') : '',

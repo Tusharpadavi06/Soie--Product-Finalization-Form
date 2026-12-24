@@ -9,6 +9,7 @@ import {
 } from '../lib/firestoreService';
 import { parseFriendlyError } from '../lib/firebase';
 import {
+  DEFAULT_COLLECTION_TITLE,
   DEFAULT_GOOGLE_SHEET_ID,
   generateSafeId,
   SCHEMA_LIMITS,
@@ -159,9 +160,7 @@ export function FormBuilderView({
     const styleList = items.map((i) => i.styleNo.trim());
     const firstStyle = styleList[0];
     const autoTitle = (
-      items.length === 1
-        ? `Style ${firstStyle}`
-        : `${items.length} Styles Review`
+      items.length === 1 ? `Style ${firstStyle}` : DEFAULT_COLLECTION_TITLE
     ).slice(0, SCHEMA_LIMITS.titleMax);
     const joinedStyles = styleList.join(', ').slice(0, SCHEMA_LIMITS.styleCodeMax);
 

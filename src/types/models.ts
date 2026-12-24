@@ -50,10 +50,53 @@ export const COLOR_OPTIONS = [
   'Melange',
 ] as const;
 
+export const COLOR_SWATCHES: Record<string, string> = {
+  White: '#ffffff',
+  Black: '#242121',
+  Nude: '#e4c5b2',
+  'Light Shade': '#e2e8f0',
+  'Medium Shade': '#9d9596',
+  'Dark Shade': '#4c4647',
+  Melange: 'linear-gradient(135deg, #d7d3d1 0%, #9b9593 100%)',
+};
+
 export type FormStatus = 'active' | 'closed';
-export type SpecDecision = 'yes' | 'no' | 'like' | 'dislike';
+export type SpecDecision = 'yes' | 'maybe' | 'no' | 'like' | 'dislike';
+export type NormalizedDecision = 'yes' | 'maybe' | 'no';
 export type OverallDecision = 'approved' | 'approved_with_comments' | 'changes_required';
 export type SignatureType = 'drawn' | 'typed';
+
+export function normalizeDecision(decision: string | undefined): NormalizedDecision {
+  if (decision === 'maybe') return 'maybe';
+  if (decision === 'no' || decision === 'dislike') return 'no';
+  return 'yes';
+}
+
+export function formatDecisionLabel(decision: string | undefined): string {
+  const norm = normalizeDecision(decision);
+  if (norm === 'yes') return 'Yes (Can be launched as-is)';
+  if (norm === 'maybe') return 'Maybe';
+  return 'No (Hold / Reject)';
+}
+
+export const DEFAULT_COLLECTION_TITLE = 'AW-27';
+
+export function formatFormDisplayTitle(form: { title: string; specItems: unknown[] }): string {
+  if (
+    form.specItems.length > 1 &&
+    (/\(\+\d+ more\)$/i.test(form.title) || /^\d+\s+Styles?\s+Review$/i.test(form.title))
+  ) {
+    return DEFAULT_COLLECTION_TITLE;
+  }
+  return form.title;
+}
+
+export function formatDecisionShort(decision: string | undefined): string {
+  const norm = normalizeDecision(decision);
+  if (norm === 'yes') return 'Yes';
+  if (norm === 'maybe') return 'Maybe';
+  return 'No';
+}
 
 export interface SpecItem {
   id: string;
