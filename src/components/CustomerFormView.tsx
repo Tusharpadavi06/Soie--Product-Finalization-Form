@@ -536,44 +536,32 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
 
   return (
     <div className="min-h-screen bg-[#f7f3f2] flex flex-col">
-      {/* Polished SOIE Brand Masthead */}
+      {/* Clean SOIE Brand Masthead */}
       <header className="bg-[#efa4a9] border-b border-[#e39399]">
-        <div className="max-w-5xl mx-auto px-5 sm:px-6 py-5 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <img
-              src="/assets/aistudio/Soie_Logo_b0c116bc.png"
-              alt="SOIE SWA"
-              referrerPolicy="no-referrer"
-              className="h-10 sm:h-12 w-auto object-contain select-none"
-              draggable={false}
-            />
-            <div className="h-8 w-px bg-[#363333]/20 hidden sm:block" />
-            <div className="hidden sm:block">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#363333]/75">
-                Product Finalisation
-              </p>
-              <p className="text-sm font-bold text-[#363333]">{displayTitle}</p>
-            </div>
-          </div>
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 sm:py-5 flex items-center justify-between gap-3">
+          <img
+            src="/assets/aistudio/Soie_Logo_b0c116bc.png"
+            alt="SOIE SWA"
+            referrerPolicy="no-referrer"
+            className="h-9 sm:h-11 w-auto object-contain select-none shrink-0"
+            draggable={false}
+          />
 
-          <div className="flex items-center gap-3 self-start sm:self-center">
+          <div className="flex items-center gap-2.5 shrink-0">
             {onBackToStudio && (
               <button
                 type="button"
                 onClick={onBackToStudio}
-                className="text-xs font-semibold text-[#363333] bg-white/75 hover:bg-white px-3 py-1.5 rounded-md border border-[#363333]/15 transition-colors"
+                className="text-xs font-semibold text-[#363333] bg-white/80 hover:bg-white px-3 py-1.5 rounded-md border border-[#363333]/15 transition-colors whitespace-nowrap"
               >
-                Return to Forms
+                Back to Forms
               </button>
             )}
-            <div className="text-right">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#363333]/70">
-                Progress
-              </p>
-              <p className="text-sm font-mono font-bold text-[#363333] tabular-nums">
-                {progressPercent}%
-              </p>
-            </div>
+            {activeItem && (
+              <span className="font-mono text-xs font-bold text-[#363333] tabular-nums bg-white/60 px-2.5 py-1 rounded-md">
+                {pageIndex} / {form.specItems.length}
+              </span>
+            )}
           </div>
         </div>
         <div className="h-1 w-full bg-white/40">
@@ -584,54 +572,14 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
         </div>
       </header>
 
-      {/* Stepper Bar */}
-      <div className="bg-white border-b border-[#e7e0df]">
-        <div className="max-w-5xl mx-auto px-5 sm:px-6 py-3 flex items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2 sm:gap-5 overflow-x-auto">
-            <span
-              className={`font-semibold whitespace-nowrap ${
-                isIntroPage ? 'text-[#9b4b54]' : 'text-[#166534]'
-              }`}
-            >
-              01 Reviewer Details
-            </span>
-            <span className="text-[#d8cfce]">/</span>
-            <span
-              className={`font-semibold whitespace-nowrap ${
-                !isIntroPage && !isSignOffPage
-                  ? 'text-[#9b4b54]'
-                  : isSignOffPage
-                    ? 'text-[#166534]'
-                    : 'text-[#8e8484]'
-              }`}
-            >
-              02 Product Review ({Math.max(0, Math.min(pageIndex, form.specItems.length))}/
-              {form.specItems.length})
-            </span>
-            <span className="text-[#d8cfce]">/</span>
-            <span
-              className={`font-semibold whitespace-nowrap ${
-                isSignOffPage ? 'text-[#9b4b54]' : 'text-[#8e8484]'
-              }`}
-            >
-              03 Sign &amp; Lock
-            </span>
-          </div>
-
-          <span className="font-mono text-[11px] font-semibold text-[#6e6767] tabular-nums shrink-0 hidden sm:inline">
-            Page {pageIndex + 1} of {totalPages}
-          </span>
-        </div>
-      </div>
-
-      <main className="flex-1 max-w-5xl w-full mx-auto px-5 sm:px-6 py-7 sm:py-10 space-y-6">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-5">
         {form.status === 'closed' ? (
-          <section className="max-w-xl mx-auto bg-white border border-[#e7e0df] rounded-xl p-10 text-center shadow-sm">
+          <section className="max-w-md mx-auto bg-white border border-[#e7e0df] rounded-xl p-8 text-center shadow-sm">
             <div className="w-12 h-12 mx-auto rounded-full bg-[#faf8f7] border border-[#e7e0df] flex items-center justify-center">
               <Lock className="w-5 h-5 text-[#6e6767]" />
             </div>
             <h3
-              className="mt-4 text-2xl font-bold text-[#363333]"
+              className="mt-4 text-xl sm:text-2xl font-bold text-[#363333]"
               style={{ fontFamily: 'var(--font-display)' }}
             >
               This form is closed for new submissions
@@ -651,80 +599,48 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
               </div>
             )}
 
-            {/* PAGE 0: Elegant Welcome & Reviewer Info */}
+            {/* PAGE 0: Clean Reviewer Details Form (Mobile-First) */}
             {isIntroPage && (
-              <section className="bg-white border border-[#e7e0df] rounded-xl overflow-hidden shadow-sm grid grid-cols-1 lg:grid-cols-12">
-                <div className="lg:col-span-5 bg-[#fcf4f5] border-b lg:border-b-0 lg:border-r border-[#efd3d6] p-7 sm:p-9 flex flex-col justify-between gap-6">
-                  <div className="space-y-3">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9b4b54]">
-                      Buyer Approval Brief
-                    </p>
-                    <h1
-                      className="text-3xl sm:text-4xl font-bold text-[#363333] leading-tight"
-                      style={{ fontFamily: 'var(--font-display)' }}
-                    >
-                      {displayTitle}
-                    </h1>
-                    <p className="text-sm text-[#5b5555] leading-relaxed">
-                      Review each garment style one page at a time, mark your launch decision
-                      (<strong>Yes</strong>, <strong>Maybe</strong>, or <strong>No</strong>), and
-                      digitally sign to lock your approval record.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-4 border-t border-[#ebd0d3]">
-                    <div>
-                      <p className="text-2xl font-bold text-[#363333] tabular-nums">
-                        {form.specItems.length}
-                      </p>
-                      <p className="text-xs font-medium text-[#6e6767]">Styles to review</p>
-                    </div>
-                    <div>
-                      <p className="text-2xl font-bold text-[#363333]">PDF</p>
-                      <p className="text-xs font-medium text-[#6e6767]">Instant record</p>
-                    </div>
-                  </div>
+              <section className="max-w-md mx-auto bg-white border border-[#e7e0df] rounded-xl p-5 sm:p-7 shadow-sm space-y-5">
+                <div>
+                  <h1 className="text-lg sm:text-xl font-bold text-[#363333]">
+                    Enter your details
+                  </h1>
+                  <p className="mt-1 text-xs text-[#6e6767]">
+                    Your name and email will appear on the final approval record.
+                  </p>
                 </div>
 
-                <div className="lg:col-span-7 p-7 sm:p-9 flex flex-col justify-center space-y-6">
+                <div className="space-y-4">
                   <div>
-                    <h2 className="text-lg font-bold text-[#363333]">Enter your details to begin</h2>
-                    <p className="mt-1 text-xs text-[#6e6767]">
-                      Your name and email will appear on the final locked approval record.
-                    </p>
+                    <label htmlFor="cust-name" className="block text-sm font-bold text-[#363333] mb-1.5">
+                      Full Name <span className="text-[#9b4b54]">*</span>
+                    </label>
+                    <input
+                      id="cust-name"
+                      type="text"
+                      required
+                      maxLength={SCHEMA_LIMITS.customerNameMax}
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Enter your full name"
+                      className="w-full h-12 px-4 bg-[#faf8f7] border border-[#d8cfce] rounded-lg text-sm text-[#363333] focus:bg-white focus:outline-none focus:border-[#9b4b54] focus:ring-2 focus:ring-[#efa4a9]/35 transition-all"
+                    />
                   </div>
-
-                  <div className="space-y-4">
-                    <div>
-                      <label htmlFor="cust-name" className="block text-sm font-bold text-[#363333] mb-1.5">
-                        Full Name <span className="text-[#9b4b54]">*</span>
-                      </label>
-                      <input
-                        id="cust-name"
-                        type="text"
-                        required
-                        maxLength={SCHEMA_LIMITS.customerNameMax}
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Enter your full name"
-                        className="w-full h-12 px-4 bg-[#faf8f7] border border-[#d8cfce] rounded-lg text-sm text-[#363333] focus:bg-white focus:outline-none focus:border-[#9b4b54] focus:ring-2 focus:ring-[#efa4a9]/35 transition-all"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="cust-email" className="block text-sm font-bold text-[#363333] mb-1.5">
-                        Email Address <span className="text-[#9b4b54]">*</span>
-                      </label>
-                      <input
-                        id="cust-email"
-                        type="email"
-                        required
-                        maxLength={SCHEMA_LIMITS.customerEmailMax}
-                        value={customerEmail}
-                        onChange={(e) => setCustomerEmail(e.target.value)}
-                        placeholder="name@company.com"
-                        className="w-full h-12 px-4 bg-[#faf8f7] border border-[#d8cfce] rounded-lg text-sm text-[#363333] focus:bg-white focus:outline-none focus:border-[#9b4b54] focus:ring-2 focus:ring-[#efa4a9]/35 transition-all"
-                      />
-                    </div>
+                  <div>
+                    <label htmlFor="cust-email" className="block text-sm font-bold text-[#363333] mb-1.5">
+                      Email Address <span className="text-[#9b4b54]">*</span>
+                    </label>
+                    <input
+                      id="cust-email"
+                      type="email"
+                      required
+                      maxLength={SCHEMA_LIMITS.customerEmailMax}
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      placeholder="name@company.com"
+                      className="w-full h-12 px-4 bg-[#faf8f7] border border-[#d8cfce] rounded-lg text-sm text-[#363333] focus:bg-white focus:outline-none focus:border-[#9b4b54] focus:ring-2 focus:ring-[#efa4a9]/35 transition-all"
+                    />
                   </div>
                 </div>
               </section>
@@ -732,31 +648,27 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
 
             {/* PAGES 1..N: Two-Column Editorial Lookbook Review */}
             {activeItem && activeAns && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
                 {/* LEFT: Sticky Read-Only Garment Photo Card */}
                 <section className="lg:col-span-5 lg:sticky lg:top-6 bg-white border border-[#e7e0df] rounded-xl overflow-hidden shadow-sm">
-                  <div className="px-5 py-4 border-b border-[#efe9e8] flex items-center justify-between gap-3">
+                  <div className="px-4 sm:px-5 py-3.5 border-b border-[#efe9e8] flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#9b4b54]">
                         Style {pageIndex} of {form.specItems.length}
                       </p>
-                      <h2 className="text-xl font-bold text-[#363333] font-mono truncate">
+                      <h2 className="text-lg sm:text-xl font-bold text-[#363333] font-mono truncate">
                         {activeItem.title}
                       </h2>
                     </div>
-                    <span className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#6e6767] bg-[#faf8f7] border border-[#e7e0df] rounded shrink-0">
-                      <Lock className="w-3 h-3" />
-                      Read-only
-                    </span>
                   </div>
 
                   {activeItem.assetId && assets[activeItem.assetId] ? (
-                    <div className="relative bg-[#faf8f7] p-3 flex items-center justify-center min-h-[280px]">
+                    <div className="relative bg-[#faf8f7] p-2.5 sm:p-3 flex items-center justify-center min-h-[220px] sm:min-h-[280px]">
                       <img
                         src={assets[activeItem.assetId]}
                         alt={activeItem.title}
                         draggable={false}
-                        className="w-full max-h-[420px] object-contain select-none rounded-md"
+                        className="w-full max-h-[300px] sm:max-h-[420px] object-contain select-none rounded-md"
                       />
                       <button
                         type="button"
@@ -1093,7 +1005,59 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
                       </span>
                     </div>
                   </div>
-                  <div className="overflow-x-auto">
+                  {/* Mobile Stacked Cards */}
+                  <div className="sm:hidden divide-y divide-[#efe9e8]">
+                    {form.specItems.map((item, idx) => {
+                      const ans = answers[item.id] ?? emptyAnswer();
+                      const list = [...ans.colors];
+                      if (ans.otherChecked && ans.otherColor) {
+                        list.push(`Other: ${ans.otherColor}`);
+                      }
+                      return (
+                        <div key={item.id} className="p-4 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-sm text-[#363333]">
+                              {item.title}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded border ${decisionPillClasses(
+                                  ans.decision,
+                                )}`}
+                              >
+                                {ans.decision === 'yes'
+                                  ? 'Yes'
+                                  : ans.decision === 'maybe'
+                                    ? 'Maybe'
+                                    : 'No'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleJumpToProduct(idx + 1)}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#9b4b54]"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                Edit
+                              </button>
+                            </div>
+                          </div>
+                          {ans.justification && (
+                            <p className="text-xs text-[#5b5555] leading-relaxed">
+                              {ans.justification}
+                            </p>
+                          )}
+                          {ans.decision === 'yes' && (
+                            <p className="text-xs text-[#6e6767]">
+                              Colors ({ans.colorCount}): {list.join(', ') || '—'}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden sm:block overflow-x-auto">
                     <table className="w-full text-sm text-left">
                       <thead>
                         <tr className="border-b border-[#efe9e8] bg-[#faf8f7] text-xs font-bold text-[#6e6767]">
@@ -1155,9 +1119,9 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
                   </div>
                 </section>
 
-                <section className="bg-white border border-[#e7e0df] rounded-xl p-6 sm:p-8 space-y-4 shadow-sm">
+                <section className="bg-white border border-[#e7e0df] rounded-xl p-5 sm:p-8 space-y-4 shadow-sm">
                   <div>
-                    <h2 className="text-lg font-bold text-[#363333]">Digital Signature &amp; Lock</h2>
+                    <h2 className="text-base sm:text-lg font-bold text-[#363333]">Digital Signature &amp; Lock</h2>
                     <p className="text-xs text-[#6e6767] mt-0.5">
                       Once submitted, your answers and signature are locked permanently. You will be
                       able to download a PDF copy immediately.
@@ -1175,27 +1139,31 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
             )}
 
             {/* Navigation Footer */}
-            <div className="flex items-center justify-between gap-4 pt-3 pb-10">
-              {pageIndex > 0 ? (
+            <div
+              className={`flex items-center justify-between gap-3 pt-2 pb-8 ${
+                isIntroPage ? 'max-w-md mx-auto' : ''
+              }`}
+            >
+              {pageIndex > 0 && (
                 <button
                   type="button"
                   onClick={handleBack}
-                  className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-semibold text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-lg transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 h-11 px-4 sm:px-5 text-sm font-semibold text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-lg transition-colors whitespace-nowrap"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   Back
                 </button>
-              ) : (
-                <span />
               )}
 
               {!isSignOffPage ? (
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="inline-flex items-center gap-2 px-7 py-3 text-sm font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-lg shadow-xs transition-colors"
+                  className={`inline-flex items-center justify-center gap-2 h-11 px-6 sm:px-7 text-sm font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-lg shadow-xs transition-colors whitespace-nowrap ${
+                    isIntroPage ? 'w-full' : ''
+                  }`}
                 >
-                  {isIntroPage ? 'Start Review' : pageIndex === form.specItems.length ? 'Review & Sign' : 'Next Product'}
+                  {isIntroPage ? 'Start' : pageIndex === form.specItems.length ? 'Review & Sign' : 'Next'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               ) : (
@@ -1203,10 +1171,10 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
                   type="button"
                   disabled={submitting}
                   onClick={handleOpenConfirm}
-                  className="inline-flex items-center gap-2 px-7 py-3 text-sm font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-lg shadow-xs transition-colors disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2 h-11 px-5 sm:px-7 text-sm font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-lg shadow-xs transition-colors disabled:opacity-60 whitespace-nowrap"
                 >
                   <Lock className="w-4 h-4" />
-                  Submit &amp; Lock Feedback
+                  Submit &amp; Lock
                 </button>
               )}
             </div>

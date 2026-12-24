@@ -393,45 +393,45 @@ export default function App() {
               </div>
             )}
 
-            {/* Compact KPI Row */}
-            <section className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#e7e0df] border border-[#e7e0df] rounded-lg overflow-hidden shadow-2xs">
-              <div className="bg-white px-4 py-3 flex items-baseline justify-between gap-2">
+            {/* Compact Medium-Width KPI Row */}
+            <section className="max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
                 <div>
                   <p className="text-[11px] font-medium text-[#6e6767]">Total Forms</p>
                   <p className="text-[11px] text-[#9c9292] tabular-nums">
                     {activeFormCount} active
                   </p>
                 </div>
-                <p className="text-2xl font-bold text-[#363333] tabular-nums">{forms.length}</p>
+                <p className="text-xl font-bold text-[#363333] tabular-nums">{forms.length}</p>
               </div>
-              <div className="bg-white px-4 py-3 flex items-baseline justify-between gap-2">
+              <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
                 <div>
-                  <p className="text-[11px] font-medium text-[#6e6767]">Total Feedback</p>
+                  <p className="text-[11px] font-medium text-[#6e6767]">Feedback</p>
                   <p className="text-[11px] text-[#9c9292] tabular-nums">
                     {feedbackSummary.totalItems} items
                   </p>
                 </div>
-                <p className="text-2xl font-bold text-[#363333] tabular-nums">
+                <p className="text-xl font-bold text-[#363333] tabular-nums">
                   {totalSubmissions}
                 </p>
               </div>
-              <div className="bg-white px-4 py-3 flex items-baseline justify-between gap-2">
+              <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
                 <div>
-                  <p className="text-[11px] font-medium text-[#166534]">Approved (Yes)</p>
+                  <p className="text-[11px] font-medium text-[#166534]">Yes</p>
                   <p className="text-[11px] text-[#6e6767] tabular-nums">
-                    {feedbackSummary.yesItems} Yes
+                    {feedbackSummary.yesItems} approved
                   </p>
                 </div>
-                <p className="text-2xl font-bold text-[#166534] tabular-nums">
+                <p className="text-xl font-bold text-[#166534] tabular-nums">
                   {feedbackSummary.approvalRate}%
                 </p>
               </div>
-              <div className="bg-white px-4 py-3 flex items-baseline justify-between gap-2">
+              <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
                 <div>
                   <p className="text-[11px] font-medium text-[#6e6767]">Maybe / No</p>
                   <p className="text-[11px] text-[#9c9292]">Count</p>
                 </div>
-                <p className="text-2xl font-bold tabular-nums">
+                <p className="text-xl font-bold tabular-nums">
                   <span className="text-[#92400e]">{feedbackSummary.maybeItems}</span>
                   <span className="text-[#d8cfce] font-normal mx-1">/</span>
                   <span className="text-[#912018]">{feedbackSummary.noItems}</span>
