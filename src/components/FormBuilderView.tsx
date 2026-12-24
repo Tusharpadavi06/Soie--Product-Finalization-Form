@@ -41,7 +41,6 @@ export function FormBuilderView({
   onCreated,
   onCancel,
 }: FormBuilderViewProps) {
-  const [title, setTitle] = useState('');
   const [items, setItems] = useState<DraftProductItem[]>([makeEmptyItem()]);
 
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -87,24 +86,24 @@ export function FormBuilderView({
     e.preventDefault();
     setError(null);
 
-    const cleanTitle = title.trim();
-    if (!cleanTitle) {
-      setError('Please enter a Form Title.');
-      return;
-    }
-
     if (items.some((i) => !i.styleNo.trim())) {
       setError('Please enter the Style No. for every item.');
       return;
     }
 
     const firstStyle = items[0].styleNo.trim();
+    const autoTitle = (
+      items.length === 1
+        ? `Style ${firstStyle}`
+        : `Style ${firstStyle} (+${items.length - 1} more)`
+    ).slice(0, SCHEMA_LIMITS.titleMax);
+
     setSubmitting(true);
     try {
       const created = await createProductForm({
         ownerId,
         ownerName,
-        title: cleanTitle,
+        title: autoTitle,
         poNumber: firstStyle.slice(0, SCHEMA_LIMITS.poNumberMax),
         styleCode: firstStyle.slice(0, SCHEMA_LIMITS.styleCodeMax),
         season: '',
@@ -163,27 +162,6 @@ export function FormBuilderView({
           draggable={false}
         />
       </div>
-
-      {/* Form Title Card */}
-      <section className="bg-white border border-[#e7e0df] rounded-lg overflow-hidden shadow-xs">
-        <div className="h-2.5 w-full bg-[#efa4a9]" />
-        <div className="p-6 sm:p-8 space-y-2">
-          <label htmlFor="pf-title" className="block text-sm font-bold text-[#363333]">
-            Form Title <span className="text-[#9b4b54]">*</span>
-          </label>
-          <input
-            id="pf-title"
-            type="text"
-            required
-            maxLength={SCHEMA_LIMITS.titleMax}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Product Launch Approval — SS27"
-            className="w-full pb-2.5 bg-transparent border-0 border-b border-[#d8cfce] text-2xl sm:text-3xl font-bold text-[#363333] placeholder:text-[#9c9292] placeholder:font-semibold focus:outline-none focus:border-b-2 focus:border-[#9b4b54]"
-            style={{ fontFamily: 'var(--font-display)' }}
-          />
-        </div>
-      </section>
 
       {/* Product Cards: ONLY Style No., Description, and Photo */}
       <div className="space-y-4">
