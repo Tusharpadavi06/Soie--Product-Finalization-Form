@@ -33,6 +33,7 @@ export function SettingsModal({
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedDashboard, setCopiedDashboard] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -70,8 +71,25 @@ export function SettingsModal({
     }
   };
 
+  const dashboardUrl = `${window.location.origin}${window.location.pathname}`;
+  const dashboardEmailHref = `mailto:?subject=${encodeURIComponent(
+    'SOIE Product Selection Form — Main Dashboard',
+  )}&body=${encodeURIComponent(
+    `Hi,\n\nHere is the link to the SOIE Product Selection Form main dashboard where you can view feedback summary, style-wise approvals, color counts, and manage forms:\n\n${dashboardUrl}\n\nNote: For external buyers/customers, please share the individual read-only customer form link instead.`,
+  )}`;
+
+  const handleCopyDashboard = async () => {
+    try {
+      await navigator.clipboard.writeText(dashboardUrl);
+      setCopiedDashboard(true);
+      setTimeout(() => setCopiedDashboard(false), 2000);
+    } catch {
+      setError('Could not copy automatically. Select and copy the link manually.');
+    }
+  };
+
   const getShareUrl = (formId: string) =>
-    `${window.location.origin}${window.location.pathname}?form=${formId}`;
+    `${dashboardUrl}?form=${formId}`;
 
   const handleCopy = async (formId: string) => {
     try {
@@ -137,6 +155,50 @@ export function SettingsModal({
               {error}
             </div>
           )}
+
+          {/* Main Dashboard Link (Internal Team) */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Link2 className="w-4 h-4 text-[#9b4b54]" />
+              <h3 className="text-sm font-bold text-[#363333]">Main Dashboard Link (Team)</h3>
+            </div>
+            <p className="text-xs text-[#6e6767]">
+              Share with internal team members to view insights and manage forms. Do not send this
+              link to external buyers — use the customer form links below for them.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                readOnly
+                value={dashboardUrl}
+                onFocus={(e) => e.target.select()}
+                className="flex-1 h-10 px-3 bg-[#faf8f7] border border-[#e3d9d8] rounded-md text-xs font-mono text-[#363333] focus:outline-none"
+              />
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyDashboard}
+                  className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-md transition-colors whitespace-nowrap"
+                >
+                  {copiedDashboard ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  {copiedDashboard ? 'Copied' : 'Copy Link'}
+                </button>
+                <a
+                  href={dashboardEmailHref}
+                  className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs font-medium text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors whitespace-nowrap"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  Email
+                </a>
+              </div>
+            </div>
+          </section>
+
+          <hr className="border-[#efe9e8]" />
 
           {/* Linked Google Sheet */}
           <section className="space-y-3">
