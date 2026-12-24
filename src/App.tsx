@@ -26,6 +26,7 @@ import {
   getUserPreference,
   listOwnerForms,
   listFormSubmissions,
+  updateFormStatus,
 } from './lib/firestoreService';
 import {
   DEFAULT_GOOGLE_SHEET_ID,
@@ -74,6 +75,7 @@ export default function App() {
     form: ProductForm;
   } | null>(null);
   const [deletingSubmission, setDeletingSubmission] = useState(false);
+  const [togglingStatusId, setTogglingStatusId] = useState<string | null>(null);
   const [insightUserFilter, setInsightUserFilter] = useState('all');
   const [insightTitleFilter, setInsightTitleFilter] = useState('all');
   const [insightStyleFilter, setInsightStyleFilter] = useState('all');
@@ -203,6 +205,29 @@ export default function App() {
       setError(parseFriendlyError(err));
     } finally {
       setDeletingSubmission(false);
+    }
+  };
+
+  const handleToggleFormStatus = async (form: ProductForm) => {
+    const nextStatus = form.status === 'active' ? 'closed' : 'active';
+    setTogglingStatusId(form.id);
+    setError(null);
+    try {
+      await updateFormStatus(form.id, nextStatus);
+      setForms((prev) =>
+        prev.map((f) => (f.id === form.id ? { ...f, status: nextStatus } : f)),
+      );
+      setAllSubmissions((prev) =>
+        prev.map((entry) =>
+          entry.form.id === form.id
+            ? { ...entry, form: { ...entry.form, status: nextStatus } }
+            : entry,
+        ),
+      );
+    } catch (err) {
+      setError(parseFriendlyError(err));
+    } finally {
+      setTogglingStatusId(null);
     }
   };
 
@@ -682,13 +707,13 @@ export default function App() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm text-left">
                       <thead>
-                        <tr className="border-b border-[#e7e0df] bg-[#faf8f7] text-xs font-semibold text-[#6e6767]">
-                          <th className="py-3 px-5">Product / Style Title</th>
-                          <th className="py-3 px-4">Style Number</th>
-                          <th className="py-3 px-4 text-right">Specs</th>
-                          <th className="py-3 px-4 text-right">Submissions</th>
-                          <th className="py-3 px-4">Status</th>
-                          <th className="py-3 px-5 text-right">Actions</th>
+                        <tr className="border-b-2 border-[#d8cfce] bg-[#f4efef] text-xs font-bold text-[#363333]">
+                          <th className="py-3.5 px-5 font-bold">Product / Style Title</th>
+                          <th className="py-3.5 px-4 font-bold">Style Number</th>
+                          <th className="py-3.5 px-4 text-right font-bold">Specs</th>
+                          <th className="py-3.5 px-4 text-right font-bold">Submissions</th>
+                          <th className="py-3.5 px-4 font-bold">Status</th>
+                          <th className="py-3.5 px-5 text-right font-bold">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#efe9e8]">
@@ -729,13 +754,27 @@ export default function App() {
                                 {submissionCounts[f.id] ?? 0}
                               </td>
                               <td className="py-3.5 px-4 whitespace-nowrap align-top">
-                                <span
-                                  className={`text-xs font-semibold ${
-                                    f.status === 'active' ? 'text-[#166534]' : 'text-[#912018]'
+                                <button
+                                  type="button"
+                                  disabled={togglingStatusId === f.id}
+                                  onClick={() => handleToggleFormStatus(f)}
+                                  title={
+                                    f.status === 'active'
+                                      ? 'Click to mark as Closed'
+                                      : 'Click to reopen as Active'
+                                  }
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded border text-xs font-semibold transition-colors disabled:opacity-60 ${
+                                    f.status === 'active'
+                                      ? 'bg-[#f0fdf4] text-[#166534] border-[#bbf7d0] hover:bg-[#dcfce7]'
+                                      : 'bg-[#fef3f2] text-[#912018] border-[#fecaca] hover:bg-[#fee4e2]'
                                   }`}
                                 >
-                                  {f.status === 'active' ? 'Active' : 'Closed'}
-                                </span>
+                                  {togglingStatusId === f.id
+                                    ? 'Updating...'
+                                    : f.status === 'active'
+                                      ? 'Active'
+                                      : 'Closed'}
+                                </button>
                               </td>
                               <td className="py-3.5 px-5 text-right whitespace-nowrap align-top">
                                 <div className="inline-flex items-center gap-3">
@@ -799,11 +838,8 @@ export default function App() {
 
       <SettingsModal
         open={settingsOpen}
-        ownerId={WORKSPACE_OWNER_ID}
-        defaultSpreadsheetId={defaultSheetId}
         forms={forms}
         focusFormId={view === 'detail' ? selectedFormId : null}
-        onDefaultSheetSaved={(sheetId) => setDefaultSheetId(sheetId)}
         onClose={() => setSettingsOpen(false)}
       />
 

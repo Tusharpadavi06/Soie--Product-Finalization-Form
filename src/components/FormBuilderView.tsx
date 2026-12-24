@@ -9,8 +9,8 @@ import {
 } from '../lib/firestoreService';
 import { parseFriendlyError } from '../lib/firebase';
 import {
-  DEFAULT_COLLECTION_TITLE,
   DEFAULT_GOOGLE_SHEET_ID,
+  formatFormDisplayTitle,
   generateSafeId,
   SCHEMA_LIMITS,
   type ProductForm,
@@ -55,6 +55,9 @@ export function FormBuilderView({
 }: FormBuilderViewProps) {
   const isEditMode = Boolean(editingForm);
 
+  const [formTitle, setFormTitle] = useState(() =>
+    editingForm ? formatFormDisplayTitle(editingForm) : '',
+  );
   const [items, setItems] = useState<DraftProductItem[]>(() =>
     editingForm
       ? editingForm.specItems.map((s) => ({
@@ -152,6 +155,12 @@ export function FormBuilderView({
     e.preventDefault();
     setError(null);
 
+    const cleanTitle = formTitle.trim();
+    if (!cleanTitle) {
+      setError('Please enter the Product / Style Title (e.g. SS-27 or AW-27).');
+      return;
+    }
+
     if (items.some((i) => !i.styleNo.trim())) {
       setError('Please enter the Style No. for every product.');
       return;
@@ -159,9 +168,7 @@ export function FormBuilderView({
 
     const styleList = items.map((i) => i.styleNo.trim());
     const firstStyle = styleList[0];
-    const autoTitle = (
-      items.length === 1 ? `Style ${firstStyle}` : DEFAULT_COLLECTION_TITLE
-    ).slice(0, SCHEMA_LIMITS.titleMax);
+    const autoTitle = cleanTitle.slice(0, SCHEMA_LIMITS.titleMax);
     const joinedStyles = styleList.join(', ').slice(0, SCHEMA_LIMITS.styleCodeMax);
 
     setSubmitting(true);
@@ -247,6 +254,26 @@ export function FormBuilderView({
           {error}
         </div>
       )}
+
+      {/* Product / Style Title */}
+      <section className="bg-white border border-[#e7e0df] rounded-lg p-6 sm:p-7 shadow-xs focus-within:border-[#c9959a] transition-colors">
+        <label htmlFor="product-style-title" className="block text-sm font-bold text-[#363333] mb-1.5">
+          Product / Style Title <span className="text-[#9b4b54]">*</span>
+        </label>
+        <input
+          id="product-style-title"
+          type="text"
+          required
+          maxLength={SCHEMA_LIMITS.titleMax}
+          value={formTitle}
+          onChange={(e) => setFormTitle(e.target.value)}
+          placeholder="e.g. SS-27 or AW-27"
+          className="w-full px-3.5 py-2.5 bg-[#faf8f7] border-0 border-b border-[#d8cfce] rounded-t text-sm font-bold text-[#363333] placeholder:text-[#8e8484] placeholder:font-normal focus:outline-none focus:border-b-2 focus:border-[#9b4b54]"
+        />
+        <p className="mt-1.5 text-xs text-[#6e6767]">
+          All products added below (Product 1, Product 2, ...) will be grouped under this title.
+        </p>
+      </section>
 
       {/* Product Cards: ONLY Style No., Description, and Photo */}
       <div className="space-y-4">

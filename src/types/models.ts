@@ -79,14 +79,31 @@ export function formatDecisionLabel(decision: string | undefined): string {
   return 'No (Hold / Reject)';
 }
 
-export const DEFAULT_COLLECTION_TITLE = 'AW-27';
+export const DEFAULT_COLLECTION_TITLE = 'SS-27';
 
-export function formatFormDisplayTitle(form: { title: string; specItems: unknown[] }): string {
-  if (
-    form.specItems.length > 1 &&
-    (/\(\+\d+ more\)$/i.test(form.title) || /^\d+\s+Styles?\s+Review$/i.test(form.title))
-  ) {
-    return DEFAULT_COLLECTION_TITLE;
+// Legacy auto-title mapping applies only to forms created before the manual Product / Style Title field was added.
+const AW27_LEGACY_CUTOFF_MS = Date.parse('2026-12-24T10:00:00Z');
+const MANUAL_TITLE_FEATURE_MS = Date.parse('2026-12-24T12:15:00Z');
+
+export function formatFormDisplayTitle(form: {
+  title: string;
+  specItems: unknown[];
+  createdAt?: { toMillis?: () => number } | null;
+}): string {
+  const trimmed = form.title.trim();
+  const createdMs = form.createdAt?.toMillis?.() ?? null;
+  const isLegacyForm = createdMs !== null && createdMs < MANUAL_TITLE_FEATURE_MS;
+
+  if (isLegacyForm) {
+    const isGenericCollectionTitle =
+      /^AW[\s-]*27$/i.test(trimmed) ||
+      /^SS[\s-]*27$/i.test(trimmed) ||
+      (form.specItems.length > 1 &&
+        (/\(\+\d+ more\)$/i.test(trimmed) || /^\d+\s+Styles?\s+Review$/i.test(trimmed)));
+
+    if (isGenericCollectionTitle) {
+      return createdMs < AW27_LEGACY_CUTOFF_MS ? 'AW-27' : DEFAULT_COLLECTION_TITLE;
+    }
   }
   return form.title;
 }
