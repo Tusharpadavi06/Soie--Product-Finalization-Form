@@ -1,0 +1,165 @@
+import type { Timestamp } from 'firebase/firestore';
+
+export const DEFAULT_GOOGLE_SHEET_ID = '1647QYZZLh96oIVxqbMv-orkBgoBC0z55uh-rJD187Tc';
+
+export const SCHEMA_LIMITS = {
+  maxSpecItems: 12,
+  ownerNameMax: 120,
+  titleMax: 160,
+  poNumberMax: 80,
+  styleCodeMax: 80,
+  seasonMax: 80,
+  fabricSummaryMax: 600,
+  launchNotesMax: 1200,
+  referenceFileNameMax: 200,
+  spreadsheetIdMax: 160,
+  sheetTabNameMax: 120,
+  assetDataUrlMax: 360000,
+  customerNameMax: 120,
+  customerEmailMax: 180,
+  colorwayNotesMax: 800,
+  generalCommentMax: 1500,
+  itemCommentMax: 600,
+  itemReasonMax: 240,
+  signatureDataUrlMax: 140000,
+  signedNameMax: 120,
+  maxColorCount: 100,
+} as const;
+
+export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+export const EMAIL_PATTERN = /^[^@ ]+@[^@ ]+\.[^@ ]+$/;
+
+export const FEEDBACK_REASONS = [
+  'Approved as shown',
+  'Fit / Silhouette',
+  'Color / Print shade',
+  'Fabric / Handfeel',
+  'Stitching / Finishing',
+  'Trim / Hardware',
+  'Sizing / Grading',
+  'Other',
+] as const;
+
+export type FormStatus = 'active' | 'closed';
+export type SpecDecision = 'like' | 'dislike';
+export type OverallDecision = 'approved' | 'approved_with_comments' | 'changes_required';
+export type SignatureType = 'drawn' | 'typed';
+
+export interface SpecItem {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  question: string;
+  assetId: string;
+}
+
+export interface ProductForm {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  title: string;
+  poNumber: string;
+  styleCode: string;
+  season: string;
+  fabricSummary: string;
+  launchNotes: string;
+  referenceFileName: string;
+  referenceAssetId: string;
+  spreadsheetId: string;
+  specItems: SpecItem[];
+  status: FormStatus;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface FormAsset {
+  id: string;
+  formId: string;
+  ownerId: string;
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  dataUrl: string;
+  createdAt: Timestamp | null;
+}
+
+export interface SpecItemFeedback {
+  specId: string;
+  specTitle: string;
+  decision: SpecDecision;
+  reason: string;
+  comment: string;
+}
+
+export interface FormSubmission {
+  id: string;
+  formId: string;
+  formOwnerId: string;
+  customerName: string;
+  customerEmail: string;
+  tentativeColorCount: number;
+  colorwayNotes: string;
+  overallStatus: OverallDecision;
+  generalComment: string;
+  itemFeedback: SpecItemFeedback[];
+  signatureDataUrl: string;
+  signatureType: SignatureType;
+  signedName: string;
+  isLocked: boolean;
+  sheetSynced: boolean;
+  sheetSyncedRow: string;
+  submittedAt: Timestamp | null;
+  submittedAtIso?: string;
+}
+
+export interface UserPreference {
+  userId: string;
+  defaultSpreadsheetId: string;
+  sheetTabName: string;
+  updatedAt: Timestamp | null;
+}
+
+export function extractSpreadsheetId(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  return match ? match[1] : trimmed;
+}
+
+export function generateSafeId(prefix = 'id'): string {
+  const bytes = new Uint8Array(10);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${prefix}_${token}`;
+}
+
+export function formatOverallStatus(status: OverallDecision): string {
+  switch (status) {
+    case 'approved':
+      return 'Approved for Manufacturing';
+    case 'approved_with_comments':
+      return 'Approved with Comments';
+    case 'changes_required':
+      return 'Changes Required';
+  }
+}
+
+export function formatTimestamp(value: Timestamp | null | undefined, isoFallback?: string): string {
+  let date: Date | null = null;
+  if (value && typeof value.toDate === 'function') {
+    date = value.toDate();
+  } else if (isoFallback) {
+    const parsed = new Date(isoFallback);
+    if (!Number.isNaN(parsed.getTime())) date = parsed;
+  }
+  if (!date) return 'Just now';
+  return new Intl.DateTimeFormat('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}

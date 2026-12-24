@@ -1,0 +1,247 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(val) {
+      return isValidString(val, 3, 180) && val.matches('^[^@ ]+@[^@ ]+\\.[^@ ]+$');
+    }
+
+    function isValidUserPreference(data, userId) {
+      return data.keys().hasAll(['userId', 'defaultSpreadsheetId', 'sheetTabName', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'defaultSpreadsheetId', 'sheetTabName', 'updatedAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && isValidString(data.defaultSpreadsheetId, 0, 160)
+        && isValidString(data.sheetTabName, 0, 120)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidForm(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerName', 'title', 'poNumber', 'styleCode', 'season',
+          'fabricSummary', 'launchNotes', 'referenceFileName', 'referenceAssetId',
+          'spreadsheetId', 'specItems', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ownerName', 'title', 'poNumber', 'styleCode', 'season',
+          'fabricSummary', 'launchNotes', 'referenceFileName', 'referenceAssetId',
+          'spreadsheetId', 'specItems', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidString(data.ownerName, 1, 120)
+        && isValidString(data.title, 1, 160)
+        && isValidString(data.poNumber, 1, 80)
+        && isValidString(data.styleCode, 0, 80)
+        && isValidString(data.season, 0, 80)
+        && isValidString(data.fabricSummary, 0, 600)
+        && isValidString(data.launchNotes, 0, 1200)
+        && isValidString(data.referenceFileName, 0, 200)
+        && isValidString(data.referenceAssetId, 0, 128)
+        && isValidString(data.spreadsheetId, 0, 160)
+        && data.specItems is list
+        && data.specItems.size() >= 1
+        && data.specItems.size() <= 12
+        && data.specItems[0] is map
+        && data.status in ['active', 'closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAsset(data, formId) {
+      return data.keys().hasAll(['formId', 'ownerId', 'fileName', 'mimeType', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['formId', 'ownerId', 'fileName', 'mimeType', 'dataUrl', 'createdAt'])
+        && data.formId == formId
+        && isValidId(data.formId)
+        && isValidId(data.ownerId)
+        && isValidString(data.fileName, 1, 200)
+        && data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+        && isValidString(data.dataUrl, 1, 360000)
+        && data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSubmission(data, formId) {
+      return data.keys().hasAll([
+          'formId', 'formOwnerId', 'customerName', 'customerEmail',
+          'tentativeColorCount', 'colorwayNotes', 'overallStatus', 'generalComment',
+          'itemFeedback', 'signatureDataUrl', 'signatureType', 'signedName',
+          'isLocked', 'sheetSynced', 'sheetSyncedRow', 'submittedAt'
+        ])
+        && data.keys().hasOnly([
+          'formId', 'formOwnerId', 'customerName', 'customerEmail',
+          'tentativeColorCount', 'colorwayNotes', 'overallStatus', 'generalComment',
+          'itemFeedback', 'signatureDataUrl', 'signatureType', 'signedName',
+          'isLocked', 'sheetSynced', 'sheetSyncedRow', 'submittedAt'
+        ])
+        && data.formId == formId
+        && isValidId(data.formId)
+        && isValidId(data.formOwnerId)
+        && isValidString(data.customerName, 1, 120)
+        && isValidEmail(data.customerEmail)
+        && data.tentativeColorCount is int
+        && data.tentativeColorCount >= 1
+        && data.tentativeColorCount <= 100
+        && isValidString(data.colorwayNotes, 0, 800)
+        && data.overallStatus in ['approved', 'approved_with_comments', 'changes_required']
+        && isValidString(data.generalComment, 0, 1500)
+        && data.itemFeedback is list
+        && data.itemFeedback.size() >= 1
+        && data.itemFeedback.size() <= 12
+        && data.itemFeedback[0] is map
+        && isValidString(data.signatureDataUrl, 0, 140000)
+        && (data.signatureType == 'typed' || (data.signatureType == 'drawn' && data.signatureDataUrl.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$')))
+        && isValidString(data.signedName, 1, 120)
+        && data.isLocked == true
+        && data.sheetSynced is bool
+        && isValidString(data.sheetSyncedRow, 0, 80)
+        && data.submittedAt is timestamp;
+    }
+
+    // Creator Preferences (Strictly private owner-only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPreference(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPreference(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['defaultSpreadsheetId', 'sheetTabName', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // Product Finalisation Forms
+    match /forms/{formId} {
+      // Single-doc get allowed for anyone with the exact unguessable link ID (contains no creator email/PII)
+      allow get: if isValidId(formId);
+      // Listing strictly restricted to authenticated owner's own forms
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(formId)
+        && isValidForm(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(formId)
+        && isValidForm(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['spreadsheetId', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'poNumber', 'styleCode', 'season', 'fabricSummary', 'launchNotes',
+            'referenceFileName', 'referenceAssetId', 'spreadsheetId', 'specItems', 'status', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(formId)
+        && existing().ownerId == request.auth.uid;
+
+      // Immutable Garment Photos / Reference Assets
+      match /assets/{assetId} {
+        allow get: if isValidId(formId) && isValidId(assetId);
+        allow list: if isSignedIn()
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(formId)
+          && isValidId(assetId)
+          && isValidAsset(incoming(), formId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && getAfter(/databases/$(database)/documents/forms/$(formId)).data.ownerId == request.auth.uid;
+
+        // Photos can never be edited once uploaded
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(formId)
+          && isValidId(assetId)
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/forms/$(formId)).data.ownerId == request.auth.uid;
+      }
+
+      // Locked Customer Submissions (PII Isolated to Form Owner)
+      match /submissions/{submissionId} {
+        allow get: if isSignedIn()
+          && isValidId(formId)
+          && isValidId(submissionId)
+          && existing().formOwnerId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && resource.data.formOwnerId == request.auth.uid;
+
+        // External customer can submit ONCE when parent form exists and is active
+        allow create: if isValidId(formId)
+          && isValidId(submissionId)
+          && isValidSubmission(incoming(), formId)
+          && incoming().isLocked == true
+          && incoming().sheetSynced == false
+          && incoming().sheetSyncedRow == ''
+          && incoming().submittedAt == request.time
+          && exists(/databases/$(database)/documents/forms/$(formId))
+          && get(/databases/$(database)/documents/forms/$(formId)).data.status == 'active'
+          && incoming().formOwnerId == get(/databases/$(database)/documents/forms/$(formId)).data.ownerId;
+
+        // Once locked, feedback can NEVER be changed; owner can only record Google Sheet sync status
+        allow update: if isVerifiedUser()
+          && isValidId(formId)
+          && isValidId(submissionId)
+          && isValidSubmission(incoming(), formId)
+          && existing().formOwnerId == request.auth.uid
+          && incoming().formOwnerId == existing().formOwnerId
+          && incoming().formId == existing().formId
+          && incoming().submittedAt == existing().submittedAt
+          && incoming().isLocked == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['sheetSynced', 'sheetSyncedRow']);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(formId)
+          && isValidId(submissionId)
+          && existing().formOwnerId == request.auth.uid;
+      }
+    }
+  }
+}

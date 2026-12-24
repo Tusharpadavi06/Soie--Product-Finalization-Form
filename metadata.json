@@ -1,0 +1,6 @@
+{
+  "name": "SOIE Product Finalisation Form",
+  "description": "Create shareable garment specification approval forms with locked customer feedback, digital signatures, PDF export, and Google Sheets sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

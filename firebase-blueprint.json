@@ -1,0 +1,282 @@
+{
+  "entities": {
+    "UserPreference": {
+      "title": "User Preference",
+      "description": "Private creator settings such as default Google Sheet ID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "defaultSpreadsheetId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "sheetTabName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "defaultSpreadsheetId", "sheetTabName", "updatedAt"]
+    },
+    "ProductForm": {
+      "title": "Product Finalisation Form",
+      "description": "Read-only garment specification and PO details shared via unique link for customer sign-off.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "poNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "styleCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "season": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "fabricSummary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "launchNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1200
+        },
+        "referenceFileName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "referenceAssetId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "spreadsheetId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "specItems": {
+          "type": "array",
+          "description": "Bounded list of up to 12 garment specification items."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "closed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerName",
+        "title",
+        "poNumber",
+        "styleCode",
+        "season",
+        "fabricSummary",
+        "launchNotes",
+        "referenceFileName",
+        "referenceAssetId",
+        "spreadsheetId",
+        "specItems",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FormAsset": {
+      "title": "Form Asset",
+      "description": "Immutable compressed garment photo or design reference file stored separately from form metadata.",
+      "type": "object",
+      "properties": {
+        "formId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp"]
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 360000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["formId", "ownerId", "fileName", "mimeType", "dataUrl", "createdAt"]
+    },
+    "FormSubmission": {
+      "title": "Form Submission",
+      "description": "Permanently locked customer feedback, per-spec comments/reasons, tentative launch color count, and digital signature.",
+      "type": "object",
+      "properties": {
+        "formId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "formOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customerEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "tentativeColorCount": {
+          "type": "integer",
+          "description": "Number of colors tentatively planned for launch (1 to 100)."
+        },
+        "colorwayNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 800
+        },
+        "overallStatus": {
+          "type": "string",
+          "enum": ["approved", "approved_with_comments", "changes_required"]
+        },
+        "generalComment": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "itemFeedback": {
+          "type": "array",
+          "description": "Bounded list of up to 12 spec feedback entries."
+        },
+        "signatureDataUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140000
+        },
+        "signatureType": {
+          "type": "string",
+          "enum": ["drawn", "typed"]
+        },
+        "signedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "isLocked": {
+          "type": "boolean"
+        },
+        "sheetSynced": {
+          "type": "boolean"
+        },
+        "sheetSyncedRow": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "formId",
+        "formOwnerId",
+        "customerName",
+        "customerEmail",
+        "tentativeColorCount",
+        "colorwayNotes",
+        "overallStatus",
+        "generalComment",
+        "itemFeedback",
+        "signatureDataUrl",
+        "signatureType",
+        "signedName",
+        "isLocked",
+        "sheetSynced",
+        "sheetSyncedRow",
+        "submittedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreference" },
+      "description": "Creator preferences (default Google Sheet ID and tab name). Strictly owner-only."
+    },
+    "/forms/{formId}": {
+      "schema": { "$ref": "#/entities/ProductForm" },
+      "description": "Garment finalisation form definitions. Public single-doc get by link ID; owner-only list, create, update, delete."
+    },
+    "/forms/{formId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/FormAsset" },
+      "description": "Immutable garment photo data URLs referenced by spec items. Public single-doc get; owner-only list, create, delete."
+    },
+    "/forms/{formId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/FormSubmission" },
+      "description": "Permanently locked customer feedback submissions containing PII. Public create when parent form is active; owner-only read/list/delete and sync-flag update."
+    }
+  }
+}
