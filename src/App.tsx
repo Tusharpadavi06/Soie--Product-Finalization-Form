@@ -3,8 +3,6 @@ import type { User } from 'firebase/auth';
 import {
   Check,
   Copy,
-  ExternalLink,
-  FileSpreadsheet,
   LogOut,
   Plus,
   Search,
@@ -25,11 +23,12 @@ import {
   getUserPreference,
   listOwnerForms,
   listFormSubmissions,
-  saveUserPreference,
 } from './lib/firestoreService';
 import {
   DEFAULT_GOOGLE_SHEET_ID,
+  formatOverallStatus,
   formatTimestamp,
+  type FormSubmission,
   type ProductForm,
 } from './types/models';
 
@@ -51,14 +50,14 @@ export default function App() {
   const [view, setView] = useState<StudioView>('dashboard');
   const [forms, setForms] = useState<ProductForm[]>([]);
   const [submissionCounts, setSubmissionCounts] = useState<Record<string, number>>({});
+  const [allSubmissions, setAllSubmissions] = useState<
+    Array<{ submission: FormSubmission; form: ProductForm }>
+  >([]);
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
   const [loadingForms, setLoadingForms] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [defaultSheetId, setDefaultSheetId] = useState(DEFAULT_GOOGLE_SHEET_ID);
-  const [editingSheetId, setEditingSheetId] = useState(DEFAULT_GOOGLE_SHEET_ID);
-  const [savingDefaultSheet, setSavingDefaultSheet] = useState(false);
-  const [defaultSheetMsg, setDefaultSheetMsg] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -88,20 +87,29 @@ export default function App() {
         setForms(ownedForms);
         const sheetId = prefs.defaultSpreadsheetId || DEFAULT_GOOGLE_SHEET_ID;
         setDefaultSheetId(sheetId);
-        setEditingSheetId(sheetId);
 
         const counts: Record<string, number> = {};
+        const collected: Array<{ submission: FormSubmission; form: ProductForm }> = [];
         await Promise.all(
           ownedForms.slice(0, 20).map(async (f) => {
             try {
               const subs = await listFormSubmissions(f.id, user.uid);
               counts[f.id] = subs.length;
+              subs.forEach((submission) => collected.push({ submission, form: f }));
             } catch {
               counts[f.id] = 0;
             }
           }),
         );
-        if (active) setSubmissionCounts(counts);
+        collected.sort(
+          (a, b) =>
+            (b.submission.submittedAt?.toMillis?.() ?? 0) -
+            (a.submission.submittedAt?.toMillis?.() ?? 0),
+        );
+        if (active) {
+          setSubmissionCounts(counts);
+          setAllSubmissions(collected);
+        }
       } catch (err) {
         if (active) setError(parseFriendlyError(err));
       } finally {
@@ -129,25 +137,10 @@ export default function App() {
   const handleSignOut = async () => {
     await signOutUser();
     setForms([]);
+    setAllSubmissions([]);
+    setSubmissionCounts({});
     setSelectedFormId(null);
     setView('dashboard');
-  };
-
-  const handleSaveDefaultSheet = async () => {
-    if (!user) return;
-    setSavingDefaultSheet(true);
-    setDefaultSheetMsg(null);
-    setError(null);
-    try {
-      await saveUserPreference(user.uid, editingSheetId, '');
-      const clean = editingSheetId.trim() || DEFAULT_GOOGLE_SHEET_ID;
-      setDefaultSheetId(clean);
-      setDefaultSheetMsg('Default Google Sheet ID saved.');
-    } catch (err) {
-      setError(parseFriendlyError(err));
-    } finally {
-      setSavingDefaultSheet(false);
-    }
   };
 
   const handleCopyShareLink = async (formId: string) => {
@@ -195,6 +188,23 @@ export default function App() {
     [forms],
   );
 
+  const feedbackSummary = useMemo(() => {
+    const total = allSubmissions.length;
+    let approved = 0;
+    let withComments = 0;
+    let changesRequired = 0;
+    let totalColors = 0;
+    allSubmissions.forEach(({ submission }) => {
+      if (submission.overallStatus === 'approved') approved += 1;
+      else if (submission.overallStatus === 'approved_with_comments') withComments += 1;
+      else changesRequired += 1;
+      totalColors += submission.tentativeColorCount || 0;
+    });
+    const approvalRate = total > 0 ? Math.round(((approved + withComments) / total) * 100) : 0;
+    const avgColors = total > 0 ? (totalColors / total).toFixed(1) : '0';
+    return { total, approved, withComments, changesRequired, approvalRate, avgColors };
+  }, [allSubmissions]);
+
   const selectedForm = useMemo(
     () => forms.find((f) => f.id === selectedFormId) ?? null,
     [forms, selectedFormId],
@@ -239,10 +249,16 @@ export default function App() {
               setSelectedFormId(null);
               setView('dashboard');
             }}
-            className="text-xl font-semibold tracking-wider text-[#363333] whitespace-nowrap shrink-0"
-            style={{ fontFamily: 'var(--font-display)' }}
+            aria-label="SOIE"
+            className="flex items-center shrink-0"
           >
-            SOIE
+            <img
+              src="/assets/aistudio/Soie_Logo_b0c116bc.png"
+              alt="SOIE SWA"
+              referrerPolicy="no-referrer"
+              className="h-7 sm:h-8 w-auto object-contain select-none"
+              draggable={false}
+            />
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#6e6767]">
@@ -288,11 +304,13 @@ export default function App() {
         </div>
       </header>
 
-      {/* #efa4a9 Brand Header Banner */}
-      <SoieHeaderBanner
-        compact
-        subtitle={`Signed in as ${user.displayName || user.email || 'Creator'}`}
-      />
+      {/* Hide duplicate compact banner on New Form so the full Google-Form header image stands out */}
+      {view !== 'create' && (
+        <SoieHeaderBanner
+          compact
+          subtitle={`Signed in as ${user.displayName || user.email || 'Creator'}`}
+        />
+      )}
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 sm:py-10">
         {view === 'create' ? (
@@ -337,76 +355,172 @@ export default function App() {
               </div>
             )}
 
-            {/* KPI Summary Row */}
-            <section className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-[#e7e0df] border border-[#e7e0df] rounded-lg overflow-hidden">
-              <div className="bg-white px-6 py-5">
+            {/* Feedback Summary Dashboard */}
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#e7e0df] border border-[#e7e0df] rounded-lg overflow-hidden">
+              <div className="bg-white px-5 py-5">
                 <p className="text-xs font-medium text-[#6e6767]">Total Forms</p>
                 <p className="mt-1.5 text-3xl font-semibold text-[#363333] tabular-nums">
                   {forms.length}
                 </p>
               </div>
-              <div className="bg-white px-6 py-5">
-                <p className="text-xs font-medium text-[#6e6767]">Active Share Links</p>
+              <div className="bg-white px-5 py-5">
+                <p className="text-xs font-medium text-[#6e6767]">Active Links</p>
                 <p className="mt-1.5 text-3xl font-semibold text-[#363333] tabular-nums">
                   {activeFormCount}
                 </p>
               </div>
-              <div className="bg-white px-6 py-5">
-                <p className="text-xs font-medium text-[#6e6767]">Locked Submissions</p>
+              <div className="bg-white px-5 py-5">
+                <p className="text-xs font-medium text-[#6e6767]">Total Feedback</p>
                 <p className="mt-1.5 text-3xl font-semibold text-[#363333] tabular-nums">
                   {totalSubmissions}
                 </p>
               </div>
+              <div className="bg-white px-5 py-5">
+                <p className="text-xs font-medium text-[#6e6767]">Approval Rate</p>
+                <p className="mt-1.5 text-3xl font-semibold text-[#363333] tabular-nums">
+                  {feedbackSummary.approvalRate}%
+                </p>
+              </div>
             </section>
 
-            {/* Default Google Sheet Configuration */}
-            <section className="bg-white border border-[#e7e0df] rounded-lg p-5 sm:p-6">
-              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                <div className="flex-1 max-w-2xl">
-                  <div className="flex items-center gap-2">
-                    <FileSpreadsheet className="w-4 h-4 text-[#166534]" />
-                    <h2 className="text-sm font-semibold text-[#363333]">
-                      Default Google Sheet for Feedback
-                    </h2>
-                  </div>
-                  <p className="mt-1 text-xs text-[#6e6767]">
-                    New forms automatically link to this Sheet ID. Once you confirm Google Sheets
-                    permission, direct row saving will activate alongside CSV export.
+            {/* Decision Breakdown & Recent Feedback */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              <div className="lg:col-span-5 bg-white border border-[#e7e0df] rounded-lg p-6 flex flex-col justify-between gap-5">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#363333]">Feedback Summary</h2>
+                  <p className="mt-0.5 text-xs text-[#6e6767]">
+                    Overview across all submitted customer approvals
                   </p>
-                  <div className="mt-3 flex flex-col sm:flex-row gap-2.5">
-                    <input
-                      type="text"
-                      value={editingSheetId}
-                      onChange={(e) => {
-                        setEditingSheetId(e.target.value);
-                        setDefaultSheetMsg(null);
-                      }}
-                      placeholder="Paste Sheet ID or URL"
-                      className="flex-1 h-10 px-3 bg-white border border-[#d8cfce] rounded-md text-xs font-mono text-[#363333] focus:outline-none focus:border-[#9b4b54]"
-                    />
-                    <button
-                      type="button"
-                      disabled={savingDefaultSheet}
-                      onClick={handleSaveDefaultSheet}
-                      className="px-4 h-10 text-xs font-semibold text-[#363333] bg-[#f4efef] hover:bg-[#eae3e3] rounded-md transition-colors whitespace-nowrap shrink-0"
-                    >
-                      {savingDefaultSheet ? 'Saving...' : 'Save Default Sheet'}
-                    </button>
-                  </div>
-                  {defaultSheetMsg && (
-                    <p className="mt-1.5 text-xs text-[#166534]">{defaultSheetMsg}</p>
-                  )}
                 </div>
 
-                <a
-                  href={`https://docs.google.com/spreadsheets/d/${defaultSheetId}/edit`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors whitespace-nowrap shrink-0"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Open Linked Sheet
-                </a>
+                {feedbackSummary.total === 0 ? (
+                  <p className="text-sm text-[#6e6767] py-4">
+                    No feedback submitted yet. Share a form link to see approval trends here.
+                  </p>
+                ) : (
+                  <div className="space-y-4">
+                    {/* Segmented Proportion Bar */}
+                    <div className="h-3 w-full rounded bg-[#f2ecec] overflow-hidden flex">
+                      {feedbackSummary.approved > 0 && (
+                        <div
+                          className="h-full bg-[#166534]"
+                          style={{
+                            width: `${(feedbackSummary.approved / feedbackSummary.total) * 100}%`,
+                          }}
+                        />
+                      )}
+                      {feedbackSummary.withComments > 0 && (
+                        <div
+                          className="h-full bg-[#b45309]"
+                          style={{
+                            width: `${(feedbackSummary.withComments / feedbackSummary.total) * 100}%`,
+                          }}
+                        />
+                      )}
+                      {feedbackSummary.changesRequired > 0 && (
+                        <div
+                          className="h-full bg-[#b42318]"
+                          style={{
+                            width: `${(feedbackSummary.changesRequired / feedbackSummary.total) * 100}%`,
+                          }}
+                        />
+                      )}
+                    </div>
+
+                    <div className="space-y-2 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#166534] font-medium">Approved</span>
+                        <span className="font-mono tabular-nums text-[#363333] font-semibold">
+                          {feedbackSummary.approved}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#92400e] font-medium">Approved with Comments</span>
+                        <span className="font-mono tabular-nums text-[#363333] font-semibold">
+                          {feedbackSummary.withComments}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#912018] font-medium">Changes Required</span>
+                        <span className="font-mono tabular-nums text-[#363333] font-semibold">
+                          {feedbackSummary.changesRequired}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-4 border-t border-[#efe9e8] flex items-center justify-between text-xs text-[#6e6767]">
+                  <span>Avg. tentative colours per submission</span>
+                  <span className="font-mono text-sm font-semibold text-[#363333] tabular-nums">
+                    {feedbackSummary.avgColors}
+                  </span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 bg-white border border-[#e7e0df] rounded-lg overflow-hidden flex flex-col">
+                <div className="px-6 py-4 border-b border-[#efe9e8]">
+                  <h2 className="text-sm font-semibold text-[#363333]">Recent Feedback</h2>
+                </div>
+                {allSubmissions.length === 0 ? (
+                  <div className="flex-1 px-6 py-10 text-center text-sm text-[#6e6767] flex items-center justify-center">
+                    Customer responses will appear here once submitted and locked.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead>
+                        <tr className="border-b border-[#efe9e8] bg-[#faf8f7] text-xs font-semibold text-[#6e6767]">
+                          <th className="py-2.5 px-5">Customer</th>
+                          <th className="py-2.5 px-3">Style</th>
+                          <th className="py-2.5 px-3">Decision</th>
+                          <th className="py-2.5 px-3 text-right">Colours</th>
+                          <th className="py-2.5 px-5 text-right">Date</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#efe9e8]">
+                        {allSubmissions.slice(0, 6).map(({ submission, form: f }) => (
+                          <tr
+                            key={submission.id}
+                            onClick={() => {
+                              setSelectedFormId(f.id);
+                              setView('detail');
+                            }}
+                            className="hover:bg-[#fcfafa] cursor-pointer transition-colors"
+                          >
+                            <td className="py-3 px-5">
+                              <span className="font-medium text-[#363333]">
+                                {submission.customerName}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-xs text-[#5b5555]">
+                              {f.styleCode || f.title}
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <span
+                                className={`text-xs font-semibold ${
+                                  submission.overallStatus === 'approved'
+                                    ? 'text-[#166534]'
+                                    : submission.overallStatus === 'changes_required'
+                                      ? 'text-[#912018]'
+                                      : 'text-[#92400e]'
+                                }`}
+                              >
+                                {formatOverallStatus(submission.overallStatus)}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono tabular-nums text-[#363333]">
+                              {submission.tentativeColorCount}
+                            </td>
+                            <td className="py-3 px-5 text-right text-xs text-[#6e6767] whitespace-nowrap">
+                              {formatTimestamp(submission.submittedAt, submission.submittedAtIso)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </section>
 

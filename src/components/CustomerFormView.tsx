@@ -418,12 +418,7 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
 
   return (
     <div className="min-h-screen bg-[#faf8f7] flex flex-col">
-      <SoieHeaderBanner
-        compact
-        subtitle={form.styleCode ? `Style Number ${form.styleCode}` : form.poNumber}
-      />
-
-      <main className="flex-1 max-w-3xl w-full mx-auto px-5 sm:px-6 py-8 sm:py-10 space-y-6">
+      <main className="flex-1 max-w-3xl w-full mx-auto px-5 sm:px-6 py-8 sm:py-10 space-y-5">
         {onBackToStudio && (
           <div>
             <button
@@ -431,10 +426,21 @@ export function CustomerFormView({ formId, onBackToStudio }: CustomerFormViewPro
               onClick={onBackToStudio}
               className="text-xs font-medium text-[#6e6767] hover:text-[#363333] underline underline-offset-4"
             >
-              Preview mode — return to Creator Studio
+              Preview mode — return to Forms
             </button>
           </div>
         )}
+
+        {/* Full SOIE Header Image Banner (#efa4a9) */}
+        <div className="w-full rounded-lg overflow-hidden border border-[#e39399] bg-[#efa4a9] shadow-xs px-8 py-10 sm:py-12 flex items-center justify-center">
+          <img
+            src="/assets/aistudio/Soie_Logo_b0c116bc.png"
+            alt="SOIE SWA"
+            referrerPolicy="no-referrer"
+            className="h-20 sm:h-28 w-auto object-contain block mx-auto select-none"
+            draggable={false}
+          />
+        </div>
 
         {/* Read-Only Google-Form Header Card */}
         <section className="bg-white border border-[#e7e0df] rounded-lg overflow-hidden shadow-xs">

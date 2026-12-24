@@ -351,16 +351,17 @@ export function downloadSubmissionsCsv(
 
   const headers = [
     'Submitted At',
-    'PO Number',
-    'Form Title',
-    'Style Code',
+    'Product / Style Title',
+    'Style Number / Code',
     'Customer Name',
     'Customer Email',
     'Overall Status',
     'Tentative Color Count',
     'Colorway Notes',
     'General Comment',
-    'Spec Feedback Summary',
+    'Item Decisions',
+    'Reasons',
+    'Item Comments',
     'Signed Name',
     'Signature Type',
     'Locked',
@@ -368,24 +369,28 @@ export function downloadSubmissionsCsv(
   ];
 
   const rows = submissions.map((s) => {
-    const summary = s.itemFeedback
-      .map(
-        (item) =>
-          `${item.specTitle}: ${item.decision === 'like' ? 'Like' : 'Dislike'} (${item.reason || 'n/a'}) - ${item.comment || 'No comment'}`,
-      )
+    const decisions = s.itemFeedback
+      .map((item) => `${item.specTitle}: ${item.decision === 'dislike' ? 'Dislike' : 'Like'}`)
+      .join(' | ');
+    const reasons = s.itemFeedback
+      .map((item) => `${item.specTitle}: ${item.reason || '-'}`)
+      .join(' | ');
+    const comments = s.itemFeedback
+      .map((item) => `${item.specTitle}: ${item.comment || '-'}`)
       .join(' | ');
     return [
       formatTimestamp(s.submittedAt, s.submittedAtIso),
-      form.poNumber,
       form.title,
-      form.styleCode,
+      form.styleCode || form.poNumber,
       s.customerName,
       s.customerEmail,
       formatOverallStatus(s.overallStatus),
       s.tentativeColorCount,
       s.colorwayNotes,
       s.generalComment,
-      summary,
+      decisions,
+      reasons,
+      comments,
       s.signedName,
       s.signatureType,
       s.isLocked ? 'Yes' : 'No',
@@ -399,9 +404,9 @@ export function downloadSubmissionsCsv(
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  const safePo = (form.poNumber || 'form').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeStyle = (form.styleCode || form.poNumber || 'form').replace(/[^a-zA-Z0-9_-]/g, '_');
   link.href = url;
-  link.download = `SOIE_Feedback_${safePo}.csv`;
+  link.download = `SOIE_Feedback_${safeStyle}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

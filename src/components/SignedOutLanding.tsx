@@ -63,12 +63,13 @@ export function SignedOutLanding({ onSignIn, isSigningIn, notice }: SignedOutLan
 
           <div className="lg:col-span-5 flex flex-col">
             <div className="flex-1 bg-white border border-[#e7e0df] rounded-lg overflow-hidden flex flex-col">
-              <div className="aspect-[4/3] lg:flex-1 bg-[#efa4a9] flex items-center justify-center overflow-hidden">
+              <div className="aspect-[4/3] lg:flex-1 bg-[#efa4a9] flex items-center justify-center p-10 overflow-hidden">
                 <img
-                  src="/assets/aistudio/WhatsApp_Image_2026-10-08_at_2.09.01_PM_aca26bc2.jpeg"
-                  alt="SOIE SWA brand banner"
+                  src="/assets/aistudio/Soie_Logo_b0c116bc.png"
+                  alt="SOIE SWA"
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
+                  className="max-h-28 sm:max-h-36 w-auto object-contain select-none"
+                  draggable={false}
                 />
               </div>
               <div className="px-6 py-5 border-t border-[#e7e0df] bg-white">

@@ -163,13 +163,24 @@ export function FormBuilderView({
         </div>
       )}
 
+      {/* Full SOIE Header Image Banner (#efa4a9) */}
+      <div className="w-full rounded-lg overflow-hidden border border-[#e39399] bg-[#efa4a9] shadow-xs px-8 py-10 sm:py-12 flex items-center justify-center">
+        <img
+          src="/assets/aistudio/Soie_Logo_b0c116bc.png"
+          alt="SOIE SWA"
+          referrerPolicy="no-referrer"
+          className="h-20 sm:h-28 w-auto object-contain block mx-auto select-none"
+          draggable={false}
+        />
+      </div>
+
       {/* Google-Form-style Header Card */}
       <section className="bg-white border border-[#e7e0df] rounded-lg overflow-hidden shadow-xs">
         <div className="h-2.5 w-full bg-[#efa4a9]" />
         <div className="p-6 sm:p-8 space-y-6">
           <div>
-            <label htmlFor="pf-title" className="sr-only">
-              Product / Style Title
+            <label htmlFor="pf-title" className="block text-sm font-bold text-[#363333] mb-1.5">
+              Product / Style Title <span className="text-[#9b4b54]">*</span>
             </label>
             <input
               id="pf-title"
@@ -178,14 +189,14 @@ export function FormBuilderView({
               maxLength={SCHEMA_LIMITS.titleMax}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Product / Style Title *"
-              className="w-full pb-2.5 bg-transparent border-0 border-b border-[#d8cfce] text-2xl sm:text-3xl font-semibold text-[#363333] placeholder:text-[#9c9292] focus:outline-none focus:border-b-2 focus:border-[#9b4b54]"
+              placeholder="Enter product or style title"
+              className="w-full pb-2.5 bg-transparent border-0 border-b border-[#d8cfce] text-2xl sm:text-3xl font-bold text-[#363333] placeholder:text-[#9c9292] placeholder:font-semibold focus:outline-none focus:border-b-2 focus:border-[#9b4b54]"
               style={{ fontFamily: 'var(--font-display)' }}
             />
           </div>
 
           <div>
-            <label htmlFor="pf-style-code" className="block text-sm font-medium text-[#363333] mb-1.5">
+            <label htmlFor="pf-style-code" className="block text-sm font-bold text-[#363333] mb-1.5">
               Style Number / Code
             </label>
             <input
@@ -195,7 +206,7 @@ export function FormBuilderView({
               value={styleCode}
               onChange={(e) => setStyleCode(e.target.value)}
               placeholder="Enter style number or code"
-              className="w-full sm:max-w-sm pb-2 bg-transparent border-0 border-b border-[#d8cfce] text-sm font-mono text-[#363333] placeholder:text-[#9c9292] focus:outline-none focus:border-b-2 focus:border-[#9b4b54]"
+              className="w-full sm:max-w-sm pb-2 bg-transparent border-0 border-b border-[#d8cfce] text-sm font-mono font-bold text-[#363333] placeholder:text-[#9c9292] placeholder:font-normal focus:outline-none focus:border-b-2 focus:border-[#9b4b54]"
             />
           </div>
         </div>
@@ -208,19 +219,25 @@ export function FormBuilderView({
             key={item.id}
             className="bg-white border border-[#e7e0df] rounded-lg p-6 sm:p-7 space-y-5 shadow-xs focus-within:border-[#c9959a] transition-colors"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-4">
               <div className="flex-1">
+                <label className="block text-xs font-bold text-[#363333] mb-1.5">
+                  Question / Spec Title {idx + 1}
+                </label>
                 <input
                   type="text"
                   maxLength={120}
                   value={item.title}
                   onChange={(e) => updateItem(item.id, { title: e.target.value })}
                   placeholder={`Question / Spec Title ${idx + 1}`}
-                  className="w-full px-3.5 py-2.5 bg-[#faf8f7] border-0 border-b border-[#d8cfce] rounded-t text-sm font-medium text-[#363333] placeholder:text-[#8e8484] focus:outline-none focus:border-b-2 focus:border-[#9b4b54]"
+                  className="w-full px-3.5 py-2.5 bg-[#faf8f7] border-0 border-b border-[#d8cfce] rounded-t text-sm font-bold text-[#363333] placeholder:text-[#8e8484] placeholder:font-normal focus:outline-none focus:border-b-2 focus:border-[#9b4b54]"
                 />
               </div>
 
               <div className="sm:w-52">
+                <label className="block text-xs font-bold text-[#363333] mb-1.5">
+                  Category
+                </label>
                 <input
                   type="text"
                   maxLength={80}
@@ -228,7 +245,7 @@ export function FormBuilderView({
                   onChange={(e) => updateItem(item.id, { category: e.target.value })}
                   placeholder="Category"
                   aria-label="Category"
-                  className="w-full px-3.5 py-2.5 bg-[#faf8f7] border border-[#e7e0df] rounded text-sm text-[#363333] placeholder:text-[#8e8484] focus:outline-none focus:border-[#9b4b54]"
+                  className="w-full px-3.5 py-2.5 bg-[#faf8f7] border border-[#e7e0df] rounded text-sm font-semibold text-[#363333] placeholder:text-[#8e8484] placeholder:font-normal focus:outline-none focus:border-[#9b4b54]"
                 />
               </div>
             </div>
