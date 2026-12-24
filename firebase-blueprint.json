@@ -91,7 +91,7 @@
         },
         "specItems": {
           "type": "array",
-          "description": "Bounded list of up to 12 garment specification items."
+          "description": "Bounded list of up to 20 garment specification items."
         },
         "status": {
           "type": "string",
@@ -209,7 +209,7 @@
         },
         "itemFeedback": {
           "type": "array",
-          "description": "Bounded list of up to 12 spec feedback entries."
+          "description": "Bounded list of up to 20 spec feedback entries."
         },
         "signatureDataUrl": {
           "type": "string",

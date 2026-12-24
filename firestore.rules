@@ -61,7 +61,7 @@ service cloud.firestore {
         && isValidString(data.spreadsheetId, 0, 160)
         && data.specItems is list
         && data.specItems.size() >= 1
-        && data.specItems.size() <= 12
+        && data.specItems.size() <= 20
         && data.specItems[0] is map
         && data.status in ['active', 'closed']
         && data.createdAt is timestamp
@@ -107,7 +107,7 @@ service cloud.firestore {
         && isValidString(data.generalComment, 0, 1500)
         && data.itemFeedback is list
         && data.itemFeedback.size() >= 1
-        && data.itemFeedback.size() <= 12
+        && data.itemFeedback.size() <= 20
         && data.itemFeedback[0] is map
         && isValidString(data.signatureDataUrl, 0, 140000)
         && (data.signatureType == 'typed' || (data.signatureType == 'drawn' && data.signatureDataUrl.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$')))

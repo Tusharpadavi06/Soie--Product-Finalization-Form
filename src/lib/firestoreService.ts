@@ -54,6 +54,14 @@ export interface CreateFormInput {
   specItems: Array<SpecItem & { asset?: DraftAssetInput | null }>;
 }
 
+export interface UpdateFormInput {
+  form: ProductForm;
+  title: string;
+  poNumber: string;
+  styleCode: string;
+  specItems: Array<SpecItem & { asset?: DraftAssetInput | null }>;
+}
+
 export interface SubmitFeedbackInput {
   formId: string;
   formOwnerId: string;
@@ -365,13 +373,107 @@ export async function updateFormSpreadsheetId(formId: string, spreadsheetId: str
   }
 }
 
+export async function updateProductForm(input: UpdateFormInput): Promise<ProductForm> {
+  const { form } = input;
+  const cleanTitle = clamp(input.title, SCHEMA_LIMITS.titleMax);
+  const cleanPo = clamp(input.poNumber, SCHEMA_LIMITS.poNumberMax);
+  if (!cleanTitle) throw new Error('Please enter a valid form title.');
+  if (!cleanPo) throw new Error('Please enter a Style No.');
+  if (input.specItems.length === 0) throw new Error('Add at least one product item.');
+  if (input.specItems.length > SCHEMA_LIMITS.maxSpecItems) {
+    throw new Error(`Maximum ${SCHEMA_LIMITS.maxSpecItems} product items allowed.`);
+  }
+
+  const sanitizedItems: SpecItem[] = [];
+  const assetsToWrite: Array<{
+    id: string;
+    fileName: string;
+    mimeType: DraftAssetInput['mimeType'];
+    dataUrl: string;
+  }> = [];
+  const keptAssetIds = new Set<string>();
+
+  for (const item of input.specItems) {
+    let assetId = item.assetId || '';
+    if (item.asset) {
+      if (item.asset.dataUrl.length > SCHEMA_LIMITS.assetDataUrlMax) {
+        throw new Error(`Image for "${item.title}" exceeds size limit.`);
+      }
+      // Always write a new assetId for newly uploaded/replaced images (assets are immutable)
+      assetId = item.asset.id || generateSafeId('img');
+      assetsToWrite.push({
+        id: assetId,
+        fileName: clamp(item.asset.fileName, SCHEMA_LIMITS.referenceFileNameMax),
+        mimeType: item.asset.mimeType,
+        dataUrl: item.asset.dataUrl,
+      });
+    }
+    if (assetId) keptAssetIds.add(assetId);
+    sanitizedItems.push({
+      id: item.id || generateSafeId('spec'),
+      title: clamp(item.title || 'Garment Spec', 120),
+      category: clamp(item.category || '', 80),
+      description: clamp(item.description || '', 600),
+      question: clamp(item.question || 'Do you approve this product for launch?', 300),
+      assetId,
+    });
+  }
+
+  const removedAssetIds = form.specItems
+    .map((i) => i.assetId)
+    .filter((id) => Boolean(id) && !keptAssetIds.has(id));
+
+  const cleanStyleCode = clamp(input.styleCode, SCHEMA_LIMITS.styleCodeMax);
+  const path = `forms/${form.id}`;
+  try {
+    const batch = writeBatch(db);
+    const formRef = doc(db, 'forms', form.id);
+    batch.update(formRef, {
+      title: cleanTitle,
+      poNumber: cleanPo,
+      styleCode: cleanStyleCode,
+      specItems: sanitizedItems,
+      updatedAt: serverTimestamp(),
+    });
+
+    for (const asset of assetsToWrite) {
+      const assetRef = doc(db, 'forms', form.id, 'assets', asset.id);
+      batch.set(assetRef, {
+        formId: form.id,
+        ownerId: form.ownerId,
+        fileName: asset.fileName,
+        mimeType: asset.mimeType,
+        dataUrl: asset.dataUrl,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    for (const oldAssetId of removedAssetIds) {
+      batch.delete(doc(db, 'forms', form.id, 'assets', oldAssetId));
+    }
+
+    await batch.commit();
+
+    return {
+      ...form,
+      title: cleanTitle,
+      poNumber: cleanPo,
+      styleCode: cleanStyleCode,
+      specItems: sanitizedItems,
+      updatedAt: null,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function deleteProductForm(form: ProductForm): Promise<void> {
   const path = `forms/${form.id}`;
   try {
     // Delete owned assets and submissions first so no orphaned records remain.
     const [assetsSnap, subsSnap] = await Promise.all([
-      getDocs(query(collection(db, 'forms', form.id, 'assets'), where('ownerId', '==', form.ownerId), limit(50))),
-      getDocs(query(collection(db, 'forms', form.id, 'submissions'), where('formOwnerId', '==', form.ownerId), limit(50))),
+      getDocs(query(collection(db, 'forms', form.id, 'assets'), where('ownerId', '==', form.ownerId), limit(100))),
+      getDocs(query(collection(db, 'forms', form.id, 'submissions'), where('formOwnerId', '==', form.ownerId), limit(100))),
     ]);
 
     const batch = writeBatch(db);

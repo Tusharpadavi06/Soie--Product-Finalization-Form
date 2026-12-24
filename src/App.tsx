@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
+  Pencil,
   Plus,
   Search,
   Settings,
@@ -60,8 +61,20 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [editingForm, setEditingForm] = useState<ProductForm | null>(null);
   const [pendingDeleteForm, setPendingDeleteForm] = useState<ProductForm | null>(null);
   const [deletingForm, setDeletingForm] = useState(false);
+
+  const getAllStyleNumbers = (f: ProductForm): string[] =>
+    Array.from(new Set(f.specItems.map((s) => s.title.trim()).filter(Boolean)));
+
+  const getFormDisplayTitle = (f: ProductForm): string => {
+    const count = f.specItems.length;
+    if (count > 1 && /\(\+\d+ more\)$/i.test(f.title)) {
+      return `${count} Styles Review`;
+    }
+    return f.title;
+  };
 
   useEffect(() => {
     testConnection();
@@ -184,7 +197,8 @@ export default function App() {
         f.title.toLowerCase().includes(q) ||
         f.poNumber.toLowerCase().includes(q) ||
         f.styleCode.toLowerCase().includes(q) ||
-        f.season.toLowerCase().includes(q)
+        f.season.toLowerCase().includes(q) ||
+        f.specItems.some((s) => s.title.toLowerCase().includes(q))
       );
     });
   }, [forms, searchTerm, statusFilter]);
@@ -305,9 +319,12 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setView('create')}
+              onClick={() => {
+                setEditingForm(null);
+                setView('create');
+              }}
               className={`hover:text-[#363333] transition-colors whitespace-nowrap shrink-0 ${
-                view === 'create' ? 'text-[#363333]' : ''
+                view === 'create' && !editingForm ? 'text-[#363333]' : ''
               }`}
             >
               New Form
@@ -325,7 +342,10 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setView('create')}
+              onClick={() => {
+                setEditingForm(null);
+                setView('create');
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
@@ -344,13 +364,28 @@ export default function App() {
             ownerId={WORKSPACE_OWNER_ID}
             ownerName={WORKSPACE_OWNER_NAME}
             defaultSpreadsheetId={defaultSheetId}
-            onCreated={(created) => {
-              setForms((prev) => [created, ...prev]);
-              setSubmissionCounts((prev) => ({ ...prev, [created.id]: 0 }));
-              setSelectedFormId(created.id);
+            editingForm={editingForm}
+            onSaved={(saved, isEdit) => {
+              if (isEdit) {
+                setForms((prev) => prev.map((f) => (f.id === saved.id ? saved : f)));
+                setAllSubmissions((prev) =>
+                  prev.map((entry) =>
+                    entry.form.id === saved.id ? { ...entry, form: saved } : entry,
+                  ),
+                );
+              } else {
+                setForms((prev) => [saved, ...prev]);
+                setSubmissionCounts((prev) => ({ ...prev, [saved.id]: 0 }));
+              }
+              setEditingForm(null);
+              setSelectedFormId(saved.id);
               setView('detail');
             }}
-            onCancel={() => setView('dashboard')}
+            onCancel={() => {
+              const returnToDetail = Boolean(editingForm);
+              setEditingForm(null);
+              setView(returnToDetail && selectedFormId ? 'detail' : 'dashboard');
+            }}
           />
         ) : view === 'detail' && selectedForm ? (
           <FormDetailView
@@ -359,6 +394,11 @@ export default function App() {
             onBack={() => {
               setSelectedFormId(null);
               setView('dashboard');
+            }}
+            onEditForm={(formToEdit) => {
+              setEditingForm(formToEdit);
+              setSelectedFormId(formToEdit.id);
+              setView('create');
             }}
             onFormUpdated={(updated) => {
               setForms((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
@@ -647,78 +687,96 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#efe9e8]">
-                        {filteredForms.map((f) => (
-                          <tr key={f.id} className="hover:bg-[#fcfafa] transition-colors">
-                            <td className="py-3.5 px-5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedFormId(f.id);
-                                  setView('detail');
-                                }}
-                                className="font-semibold text-[#363333] hover:text-[#9b4b54] text-left transition-colors"
-                              >
-                                {f.title}
-                              </button>
-                              <div className="text-xs text-[#6e6767] mt-0.5">
-                                {formatTimestamp(f.createdAt)}
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-4 font-mono text-xs text-[#363333] whitespace-nowrap">
-                              {f.styleCode || f.poNumber || '—'}
-                            </td>
-                            <td className="py-3.5 px-4 text-right tabular-nums text-[#5b5555]">
-                              {f.specItems.length}
-                            </td>
-                            <td className="py-3.5 px-4 text-right tabular-nums font-semibold text-[#363333]">
-                              {submissionCounts[f.id] ?? 0}
-                            </td>
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <span
-                                className={`text-xs font-semibold ${
-                                  f.status === 'active' ? 'text-[#166534]' : 'text-[#912018]'
-                                }`}
-                              >
-                                {f.status === 'active' ? 'Active' : 'Closed'}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-3">
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyShareLink(f.id)}
-                                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#9b4b54] hover:text-[#833d45] transition-colors"
-                                >
-                                  {copiedId === f.id ? (
-                                    <Check className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <Copy className="w-3.5 h-3.5" />
-                                  )}
-                                  {copiedId === f.id ? 'Copied' : 'Copy Link'}
-                                </button>
+                        {filteredForms.map((f) => {
+                          const allStyles = getAllStyleNumbers(f);
+                          const displayTitle = getFormDisplayTitle(f);
+                          return (
+                            <tr key={f.id} className="hover:bg-[#fcfafa] transition-colors">
+                              <td className="py-3.5 px-5 align-top">
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setSelectedFormId(f.id);
                                     setView('detail');
                                   }}
-                                  className="text-xs font-medium text-[#5b5555] hover:text-[#363333]"
+                                  className="font-semibold text-[#363333] hover:text-[#9b4b54] text-left transition-colors"
                                 >
-                                  Manage
+                                  {displayTitle}
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setPendingDeleteForm(f)}
-                                  aria-label={`Delete ${f.title}`}
-                                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#912018] hover:text-[#7a1b14] transition-colors"
+                                <div className="text-xs text-[#6e6767] mt-0.5">
+                                  {formatTimestamp(f.createdAt)}
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-4 font-mono text-xs text-[#363333] align-top max-w-[260px]">
+                                <div className="break-words leading-relaxed">
+                                  {allStyles.length > 0 ? allStyles.join(', ') : f.styleCode || f.poNumber || '—'}
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-4 text-right tabular-nums text-[#5b5555] align-top">
+                                {f.specItems.length}
+                              </td>
+                              <td className="py-3.5 px-4 text-right tabular-nums font-semibold text-[#363333] align-top">
+                                {submissionCounts[f.id] ?? 0}
+                              </td>
+                              <td className="py-3.5 px-4 whitespace-nowrap align-top">
+                                <span
+                                  className={`text-xs font-semibold ${
+                                    f.status === 'active' ? 'text-[#166534]' : 'text-[#912018]'
+                                  }`}
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  Delete
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                                  {f.status === 'active' ? 'Active' : 'Closed'}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-5 text-right whitespace-nowrap align-top">
+                                <div className="inline-flex items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyShareLink(f.id)}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#9b4b54] hover:text-[#833d45] transition-colors"
+                                  >
+                                    {copiedId === f.id ? (
+                                      <Check className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5" />
+                                    )}
+                                    {copiedId === f.id ? 'Copied' : 'Copy Link'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingForm(f);
+                                      setSelectedFormId(f.id);
+                                      setView('create');
+                                    }}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#363333] hover:text-[#9b4b54] transition-colors"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedFormId(f.id);
+                                      setView('detail');
+                                    }}
+                                    className="text-xs font-medium text-[#5b5555] hover:text-[#363333]"
+                                  >
+                                    Manage
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPendingDeleteForm(f)}
+                                    aria-label={`Delete ${displayTitle}`}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#912018] hover:text-[#7a1b14] transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Delete
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

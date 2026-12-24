@@ -4,6 +4,7 @@ import {
   Download,
   ExternalLink,
   Lock,
+  Pencil,
   Trash2,
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
@@ -28,6 +29,7 @@ interface FormDetailViewProps {
   form: ProductForm;
   ownerId: string;
   onBack: () => void;
+  onEditForm: (form: ProductForm) => void;
   onFormUpdated: (form: ProductForm) => void;
   onFormDeleted: (formId: string) => void;
   onOpenCustomerPreview: (formId: string) => void;
@@ -37,6 +39,7 @@ export function FormDetailView({
   form,
   ownerId,
   onBack,
+  onEditForm,
   onFormUpdated,
   onFormDeleted,
   onOpenCustomerPreview,
@@ -155,14 +158,11 @@ export function FormDetailView({
           </h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6e6767]">
             <span className="font-mono text-[#363333]">
-              {form.styleCode ? `Style ${form.styleCode}` : `Ref ${form.poNumber}`}
+              Styles:{' '}
+              {form.specItems.length > 0
+                ? form.specItems.map((s) => s.title).join(', ')
+                : form.styleCode || form.poNumber}
             </span>
-            {form.season && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{form.season}</span>
-              </>
-            )}
             <span aria-hidden="true">·</span>
             <span className={form.status === 'active' ? 'text-[#166534] font-medium' : 'text-[#912018] font-medium'}>
               {form.status === 'active' ? 'Link active' : 'Link closed'}
@@ -171,6 +171,14 @@ export function FormDetailView({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          <button
+            type="button"
+            onClick={() => onEditForm(form)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Pencil className="w-4 h-4" />
+            Edit / Add Products
+          </button>
           <button
             type="button"
             disabled={submissions.length === 0}

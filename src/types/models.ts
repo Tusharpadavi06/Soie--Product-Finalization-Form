@@ -3,7 +3,7 @@ import type { Timestamp } from 'firebase/firestore';
 export const DEFAULT_GOOGLE_SHEET_ID = '1647QYZZLh96oIVxqbMv-orkBgoBC0z55uh-rJD187Tc';
 
 export const SCHEMA_LIMITS = {
-  maxSpecItems: 12,
+  maxSpecItems: 20,
   ownerNameMax: 120,
   titleMax: 160,
   poNumberMax: 80,
