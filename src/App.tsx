@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { ConfirmModal } from './components/ConfirmModal';
 import { CustomerFormView } from './components/CustomerFormView';
-import { DashboardInsights } from './components/DashboardInsights';
+import { DashboardInsights, type DecisionFilter } from './components/DashboardInsights';
 import { FormBuilderView } from './components/FormBuilderView';
 import { FormDetailView } from './components/FormDetailView';
 import { SettingsModal } from './components/SettingsModal';
@@ -22,6 +22,7 @@ import {
 } from './lib/firebase';
 import {
   deleteProductForm,
+  deleteSubmission,
   getUserPreference,
   listOwnerForms,
   listFormSubmissions,
@@ -68,8 +69,15 @@ export default function App() {
   const [pendingDeleteForm, setPendingDeleteForm] = useState<ProductForm | null>(null);
   const [deletingForm, setDeletingForm] = useState(false);
   const [stylesModalForm, setStylesModalForm] = useState<ProductForm | null>(null);
+  const [pendingDeleteSubmission, setPendingDeleteSubmission] = useState<{
+    submission: FormSubmission;
+    form: ProductForm;
+  } | null>(null);
+  const [deletingSubmission, setDeletingSubmission] = useState(false);
   const [insightUserFilter, setInsightUserFilter] = useState('all');
+  const [insightTitleFilter, setInsightTitleFilter] = useState('all');
   const [insightStyleFilter, setInsightStyleFilter] = useState('all');
+  const [insightDecisionFilter, setInsightDecisionFilter] = useState<DecisionFilter>('all');
 
   const getAllStyleNumbers = (f: ProductForm): string[] =>
     Array.from(new Set(f.specItems.map((s) => s.title.trim()).filter(Boolean)));
@@ -176,6 +184,28 @@ export default function App() {
     }
   };
 
+  const handleConfirmDeleteSubmission = async () => {
+    if (!pendingDeleteSubmission) return;
+    setDeletingSubmission(true);
+    setError(null);
+    try {
+      const { submission, form } = pendingDeleteSubmission;
+      await deleteSubmission(form.id, submission.id);
+      setAllSubmissions((prev) =>
+        prev.filter((entry) => entry.submission.id !== submission.id),
+      );
+      setSubmissionCounts((prev) => ({
+        ...prev,
+        [form.id]: Math.max(0, (prev[form.id] ?? 1) - 1),
+      }));
+      setPendingDeleteSubmission(null);
+    } catch (err) {
+      setError(parseFriendlyError(err));
+    } finally {
+      setDeletingSubmission(false);
+    }
+  };
+
   const openCustomerPreview = (formId: string) => {
     window.history.pushState({}, '', `${window.location.pathname}?form=${formId}`);
     setIsStudioPreview(true);
@@ -226,22 +256,44 @@ export default function App() {
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [allSubmissions]);
 
+  const titleOptions = useMemo(() => {
+    const set = new Set<string>();
+    forms.forEach((f) => {
+      const t = formatFormDisplayTitle(f).trim();
+      if (t) set.add(t);
+    });
+    allSubmissions.forEach(({ form }) => {
+      const t = formatFormDisplayTitle(form).trim();
+      if (t) set.add(t);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [forms, allSubmissions]);
+
   const styleOptions = useMemo(() => {
     const set = new Set<string>();
-    forms.forEach((f) =>
+    forms.forEach((f) => {
+      if (insightTitleFilter !== 'all' && formatFormDisplayTitle(f).trim() !== insightTitleFilter) {
+        return;
+      }
       f.specItems.forEach((item) => {
         const s = item.title.trim();
         if (s) set.add(s);
-      }),
-    );
-    allSubmissions.forEach(({ submission }) =>
+      });
+    });
+    allSubmissions.forEach(({ submission, form }) => {
+      if (
+        insightTitleFilter !== 'all' &&
+        formatFormDisplayTitle(form).trim() !== insightTitleFilter
+      ) {
+        return;
+      }
       submission.itemFeedback.forEach((fb) => {
         const s = (fb.styleNo || fb.specTitle || '').trim();
         if (s) set.add(s);
-      }),
-    );
+      });
+    });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [forms, allSubmissions]);
+  }, [forms, allSubmissions, insightTitleFilter]);
 
   const feedbackSummary = useMemo(() => {
     let yesItems = 0;
@@ -249,9 +301,16 @@ export default function App() {
     let noItems = 0;
     let matchedSubmissions = 0;
 
-    allSubmissions.forEach(({ submission }) => {
+    allSubmissions.forEach(({ submission, form }) => {
       const reviewerKey = (submission.customerEmail || submission.customerName).trim().toLowerCase();
       if (insightUserFilter !== 'all' && reviewerKey !== insightUserFilter) return;
+
+      if (
+        insightTitleFilter !== 'all' &&
+        formatFormDisplayTitle(form).trim() !== insightTitleFilter
+      ) {
+        return;
+      }
 
       const relevant = submission.itemFeedback.filter((fb) => {
         if (insightStyleFilter === 'all') return true;
@@ -260,7 +319,11 @@ export default function App() {
       });
       if (relevant.length === 0) return;
 
-      matchedSubmissions += 1;
+      const decisionMatched = relevant.some(
+        (fb) => insightDecisionFilter === 'all' || normalizeDecision(fb.decision) === insightDecisionFilter,
+      );
+      if (decisionMatched) matchedSubmissions += 1;
+
       relevant.forEach((fb) => {
         const d = normalizeDecision(fb.decision);
         if (d === 'yes') yesItems += 1;
@@ -271,6 +334,8 @@ export default function App() {
 
     const totalItems = yesItems + maybeItems + noItems;
     const approvalRate = totalItems > 0 ? Math.round((yesItems / totalItems) * 100) : 0;
+    const maybeRate = totalItems > 0 ? Math.round((maybeItems / totalItems) * 100) : 0;
+    const noRate = totalItems > 0 ? Math.round((noItems / totalItems) * 100) : 0;
 
     return {
       totalItems,
@@ -279,8 +344,10 @@ export default function App() {
       maybeItems,
       noItems,
       approvalRate,
+      maybeRate,
+      noRate,
     };
-  }, [allSubmissions, insightUserFilter, insightStyleFilter]);
+  }, [allSubmissions, insightUserFilter, insightTitleFilter, insightStyleFilter, insightDecisionFilter]);
 
   const selectedForm = useMemo(
     () => forms.find((f) => f.id === selectedFormId) ?? null,
@@ -424,8 +491,8 @@ export default function App() {
               </div>
             )}
 
-            {/* Compact Medium-Width KPI Row */}
-            <section className="max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {/* Compact Medium-Width 5-Card KPI Row (Yes, Maybe & No separated) */}
+            <section className="max-w-4xl grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
                 <div>
                   <p className="text-[11px] font-bold text-[#363333]">Total Forms</p>
@@ -443,44 +510,97 @@ export default function App() {
                   </p>
                 </div>
                 <p className="text-xl font-bold text-[#363333] tabular-nums">
-                  {insightUserFilter === 'all' && insightStyleFilter === 'all'
+                  {insightUserFilter === 'all' &&
+                  insightTitleFilter === 'all' &&
+                  insightStyleFilter === 'all' &&
+                  insightDecisionFilter === 'all'
                     ? totalSubmissions
                     : feedbackSummary.matchedSubmissions}
                 </p>
               </div>
-              <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
+              <button
+                type="button"
+                onClick={() =>
+                  setInsightDecisionFilter((prev) => (prev === 'yes' ? 'all' : 'yes'))
+                }
+                className={`text-left bg-white border rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs transition-all ${
+                  insightDecisionFilter === 'yes'
+                    ? 'border-[#166534] ring-2 ring-[#86efac]/60 bg-[#f0fdf4]'
+                    : 'border-[#e7e0df] hover:border-[#86efac]'
+                }`}
+              >
                 <div>
                   <p className="text-[11px] font-bold text-[#166534]">Yes</p>
                   <p className="text-[11px] text-[#6e6767] tabular-nums">
-                    {feedbackSummary.yesItems} approved
+                    {feedbackSummary.approvalRate}%
                   </p>
                 </div>
                 <p className="text-xl font-bold text-[#166534] tabular-nums">
-                  {feedbackSummary.approvalRate}%
+                  {feedbackSummary.yesItems}
                 </p>
-              </div>
-              <div className="bg-white border border-[#e7e0df] rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs">
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setInsightDecisionFilter((prev) => (prev === 'maybe' ? 'all' : 'maybe'))
+                }
+                className={`text-left bg-white border rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs transition-all ${
+                  insightDecisionFilter === 'maybe'
+                    ? 'border-[#b45309] ring-2 ring-[#fcd34d]/60 bg-[#fffbeb]'
+                    : 'border-[#e7e0df] hover:border-[#fcd34d]'
+                }`}
+              >
                 <div>
-                  <p className="text-[11px] font-bold text-[#363333]">Maybe / No</p>
-                  <p className="text-[11px] text-[#9c9292]">Count</p>
+                  <p className="text-[11px] font-bold text-[#92400e]">Maybe</p>
+                  <p className="text-[11px] text-[#6e6767] tabular-nums">
+                    {feedbackSummary.maybeRate}%
+                  </p>
                 </div>
-                <p className="text-xl font-bold tabular-nums">
-                  <span className="text-[#92400e]">{feedbackSummary.maybeItems}</span>
-                  <span className="text-[#d8cfce] font-normal mx-1">/</span>
-                  <span className="text-[#912018]">{feedbackSummary.noItems}</span>
+                <p className="text-xl font-bold text-[#92400e] tabular-nums">
+                  {feedbackSummary.maybeItems}
                 </p>
-              </div>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setInsightDecisionFilter((prev) => (prev === 'no' ? 'all' : 'no'))
+                }
+                className={`text-left bg-white border rounded-lg px-4 py-3 flex items-baseline justify-between gap-2 shadow-2xs transition-all ${
+                  insightDecisionFilter === 'no'
+                    ? 'border-[#912018] ring-2 ring-[#fca5a5]/60 bg-[#fef3f2]'
+                    : 'border-[#e7e0df] hover:border-[#fca5a5]'
+                }`}
+              >
+                <div>
+                  <p className="text-[11px] font-bold text-[#912018]">No</p>
+                  <p className="text-[11px] text-[#6e6767] tabular-nums">
+                    {feedbackSummary.noRate}%
+                  </p>
+                </div>
+                <p className="text-xl font-bold text-[#912018] tabular-nums">
+                  {feedbackSummary.noItems}
+                </p>
+              </button>
             </section>
 
-            {/* Full Insights Dashboard: Filterable by User & Product Style */}
+            {/* Full Insights Dashboard: Filterable by User, Title, Style & Donut Color */}
             <DashboardInsights
               entries={allSubmissions}
               userOptions={userOptions}
+              titleOptions={titleOptions}
               styleOptions={styleOptions}
               selectedUser={insightUserFilter}
+              selectedTitle={insightTitleFilter}
               selectedStyle={insightStyleFilter}
+              selectedDecision={insightDecisionFilter}
               onUserChange={setInsightUserFilter}
+              onTitleChange={(nextTitle) => {
+                setInsightTitleFilter(nextTitle);
+                setInsightStyleFilter('all');
+              }}
               onStyleChange={setInsightStyleFilter}
+              onDecisionChange={setInsightDecisionFilter}
+              onDeleteSubmission={(entry) => setPendingDeleteSubmission(entry)}
               onOpenForm={(formId) => {
                 setSelectedFormId(formId);
                 setView('detail');
@@ -700,6 +820,21 @@ export default function App() {
         busy={deletingForm}
         onConfirm={handleConfirmDeleteForm}
         onCancel={() => setPendingDeleteForm(null)}
+      />
+
+      <ConfirmModal
+        open={pendingDeleteSubmission !== null}
+        title="Delete this feedback?"
+        description={
+          pendingDeleteSubmission
+            ? `This will permanently delete the feedback submitted by "${pendingDeleteSubmission.submission.customerName}" for "${getFormDisplayTitle(pendingDeleteSubmission.form)}". This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete Feedback"
+        destructive
+        busy={deletingSubmission}
+        onConfirm={handleConfirmDeleteSubmission}
+        onCancel={() => setPendingDeleteSubmission(null)}
       />
 
       {/* Style Numbers Detail Modal */}

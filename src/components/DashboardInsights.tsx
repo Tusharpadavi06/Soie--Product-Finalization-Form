@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, RotateCcw, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCcw, Search, Trash2 } from 'lucide-react';
 import {
   COLOR_OPTIONS,
   COLOR_SWATCHES,
@@ -10,14 +10,22 @@ import {
   type ProductForm,
 } from '../types/models';
 
+export type DecisionFilter = 'all' | 'yes' | 'maybe' | 'no';
+
 interface DashboardInsightsProps {
   entries: Array<{ submission: FormSubmission; form: ProductForm }>;
   userOptions: Array<{ key: string; label: string }>;
+  titleOptions: string[];
   styleOptions: string[];
   selectedUser: string;
+  selectedTitle: string;
   selectedStyle: string;
+  selectedDecision: DecisionFilter;
   onUserChange: (value: string) => void;
+  onTitleChange: (value: string) => void;
   onStyleChange: (value: string) => void;
+  onDecisionChange: (value: DecisionFilter) => void;
+  onDeleteSubmission: (entry: { submission: FormSubmission; form: ProductForm }) => void;
   onOpenForm: (formId: string) => void;
 }
 
@@ -42,6 +50,7 @@ interface ReviewerRow {
   totalItems: number;
   lastDate: string;
   lastMs: number;
+  submissions: Array<{ submission: FormSubmission; form: ProductForm }>;
   details: Array<{
     formId: string;
     styleNo: string;
@@ -67,17 +76,32 @@ const SHORT_COLOR_LABELS: Record<string, string> = {
 export function DashboardInsights({
   entries,
   userOptions,
+  titleOptions,
   styleOptions,
   selectedUser,
+  selectedTitle,
   selectedStyle,
+  selectedDecision,
   onUserChange,
+  onTitleChange,
   onStyleChange,
+  onDecisionChange,
+  onDeleteSubmission,
   onOpenForm,
 }: DashboardInsightsProps) {
   const [reviewerSearch, setReviewerSearch] = useState('');
   const [expandedReviewer, setExpandedReviewer] = useState<string | null>(null);
+  const [showAllRecent, setShowAllRecent] = useState(false);
 
-  const hasActiveFilters = selectedUser !== 'all' || selectedStyle !== 'all';
+  const hasActiveFilters =
+    selectedUser !== 'all' ||
+    selectedTitle !== 'all' ||
+    selectedStyle !== 'all' ||
+    selectedDecision !== 'all';
+
+  const toggleDecision = (target: 'yes' | 'maybe' | 'no') => {
+    onDecisionChange(selectedDecision === target ? 'all' : target);
+  };
 
   const { totals, styleRows, reviewerRows, filteredEntries } = useMemo(() => {
     let yes = 0;
@@ -98,10 +122,28 @@ export function DashboardInsights({
       const reviewerKey = (submission.customerEmail || submission.customerName).trim().toLowerCase();
       if (selectedUser !== 'all' && reviewerKey !== selectedUser) return;
 
-      const relevantItems = submission.itemFeedback.filter((fb) => {
+      const formDisplayTitle = formatFormDisplayTitle(form);
+      if (selectedTitle !== 'all' && formDisplayTitle !== selectedTitle) return;
+
+      const styleMatchedItems = submission.itemFeedback.filter((fb) => {
         if (selectedStyle === 'all') return true;
         const styleNo = (fb.styleNo || fb.specTitle || 'Untitled').trim();
         return styleNo === selectedStyle;
+      });
+      if (styleMatchedItems.length === 0) return;
+
+      // Count full Yes / Maybe / No totals BEFORE decision filter so donut stays interactive
+      styleMatchedItems.forEach((fb) => {
+        const d = normalizeDecision(fb.decision);
+        if (d === 'yes') yes += 1;
+        else if (d === 'maybe') maybe += 1;
+        else no += 1;
+      });
+
+      // Apply decision slice filter for tables, color matrix, recent feedback, and reviewer insights
+      const relevantItems = styleMatchedItems.filter((fb) => {
+        if (selectedDecision === 'all') return true;
+        return normalizeDecision(fb.decision) === selectedDecision;
       });
       if (relevantItems.length === 0) return;
 
@@ -122,6 +164,7 @@ export function DashboardInsights({
           totalItems: 0,
           lastDate: subDate,
           lastMs: subMs,
+          submissions: [],
           details: [],
         });
       }
@@ -130,21 +173,17 @@ export function DashboardInsights({
         rRow.lastMs = subMs;
         rRow.lastDate = subDate;
       }
+      if (!rRow.submissions.some((s) => s.submission.id === submission.id)) {
+        rRow.submissions.push({ submission, form });
+      }
 
       relevantItems.forEach((fb) => {
         const styleNo = (fb.styleNo || fb.specTitle || 'Untitled').trim();
         const decision = normalizeDecision(fb.decision);
 
-        if (decision === 'yes') {
-          yes += 1;
-          entryYes += 1;
-        } else if (decision === 'maybe') {
-          maybe += 1;
-          entryMaybe += 1;
-        } else {
-          no += 1;
-          entryNo += 1;
-        }
+        if (decision === 'yes') entryYes += 1;
+        else if (decision === 'maybe') entryMaybe += 1;
+        else entryNo += 1;
 
         if (!styleMap.has(styleNo)) {
           const initialColors: Record<string, number> = {};
@@ -216,7 +255,7 @@ export function DashboardInsights({
       reviewerRows: Array.from(reviewerMap.values()).sort((a, b) => b.lastMs - a.lastMs),
       filteredEntries: matchingEntries,
     };
-  }, [entries, selectedUser, selectedStyle]);
+  }, [entries, selectedUser, selectedTitle, selectedStyle, selectedDecision]);
 
   const filteredReviewers = useMemo(() => {
     const q = reviewerSearch.trim().toLowerCase();
@@ -247,9 +286,9 @@ export function DashboardInsights({
 
   return (
     <div className="space-y-6">
-      {/* Insights Filter Bar: Name of User & Product Style */}
-      <section className="bg-white border border-[#e7e0df] rounded-xl px-4 sm:px-5 py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 max-w-2xl">
+      {/* Insights Filter Bar: Name of User, Product / Style Title, Product Style */}
+      <section className="bg-white border border-[#e7e0df] rounded-xl px-4 sm:px-5 py-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
           <div>
             <label
               htmlFor="filter-user"
@@ -267,6 +306,28 @@ export function DashboardInsights({
               {userOptions.map((u) => (
                 <option key={u.key} value={u.key}>
                   {u.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="filter-title"
+              className="block text-[11px] font-bold uppercase tracking-wider text-[#6e6767] mb-1"
+            >
+              Product / Style Title
+            </label>
+            <select
+              id="filter-title"
+              value={selectedTitle}
+              onChange={(e) => onTitleChange(e.target.value)}
+              className="w-full h-9 px-3 bg-[#faf8f7] border border-[#d8cfce] rounded-lg text-xs font-medium text-[#363333] focus:bg-white focus:outline-none focus:border-[#9b4b54]"
+            >
+              <option value="all">All Titles ({titleOptions.length})</option>
+              {titleOptions.map((title) => (
+                <option key={title} value={title}>
+                  {title}
                 </option>
               ))}
             </select>
@@ -300,7 +361,9 @@ export function DashboardInsights({
             type="button"
             onClick={() => {
               onUserChange('all');
+              onTitleChange('all');
               onStyleChange('all');
+              onDecisionChange('all');
             }}
             className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#9b4b54] bg-[#fcf4f5] border border-[#ecc9cd] hover:bg-[#efa4a9]/25 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
@@ -310,26 +373,35 @@ export function DashboardInsights({
         )}
       </section>
 
-      {filteredEntries.length === 0 ? (
+      {totals.totalItems === 0 ? (
         <section className="bg-white border border-[#e7e0df] rounded-xl p-10 text-center shadow-2xs">
           <h2 className="text-sm font-bold text-[#363333]">No matching feedback found</h2>
           <p className="mt-1 text-xs text-[#6e6767]">
-            Try selecting a different user or product style, or clear filters to view all insights.
+            Try selecting a different user, title, or product style, or clear filters to view all insights.
           </p>
         </section>
       ) : (
       <>
-      {/* Row 1: Overall Yes/Maybe/No Donut + Style-wise Launch Decision Chart Table */}
+      {/* Row 1: Overall Yes/Maybe/No Interactive Donut + Style-wise Launch Decision Chart Table */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Overall Donut */}
+        {/* Overall Interactive Donut */}
         <div className="lg:col-span-4 bg-white border border-[#e7e0df] rounded-xl p-6 flex flex-col justify-between gap-5 shadow-2xs">
-          <div>
-            <h2 className="text-sm font-bold text-[#363333]">Feedback Summary</h2>
-            <p className="text-xs text-[#6e6767] mt-0.5">
-              {hasActiveFilters
-                ? 'Filtered overview across selected user / style'
-                : 'Overview across all submitted customer approvals'}
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#363333]">Feedback Summary</h2>
+              <p className="text-xs text-[#6e6767] mt-0.5">
+                Click a color slice to filter dashboard
+              </p>
+            </div>
+            {selectedDecision !== 'all' && (
+              <button
+                type="button"
+                onClick={() => onDecisionChange('all')}
+                className="text-[11px] font-semibold text-[#9b4b54] hover:underline whitespace-nowrap shrink-0"
+              >
+                Show all
+              </button>
+            )}
           </div>
 
           <div className="flex items-center justify-center">
@@ -343,9 +415,21 @@ export function DashboardInsights({
                     r={radius}
                     fill="none"
                     stroke="#166534"
-                    strokeWidth="16"
+                    strokeWidth={selectedDecision === 'yes' ? '22' : '16'}
+                    strokeOpacity={selectedDecision === 'all' || selectedDecision === 'yes' ? 1 : 0.25}
                     strokeDasharray={`${yesArc} ${circumference}`}
                     strokeDashoffset="0"
+                    onClick={() => toggleDecision('yes')}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Filter dashboard by Yes"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleDecision('yes');
+                      }
+                    }}
+                    className="cursor-pointer transition-all duration-200 focus:outline-none"
                   />
                 )}
                 {totals.maybe > 0 && (
@@ -355,9 +439,21 @@ export function DashboardInsights({
                     r={radius}
                     fill="none"
                     stroke="#d97706"
-                    strokeWidth="16"
+                    strokeWidth={selectedDecision === 'maybe' ? '22' : '16'}
+                    strokeOpacity={selectedDecision === 'all' || selectedDecision === 'maybe' ? 1 : 0.25}
                     strokeDasharray={`${maybeArc} ${circumference}`}
                     strokeDashoffset={`${-yesArc}`}
+                    onClick={() => toggleDecision('maybe')}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Filter dashboard by Maybe"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleDecision('maybe');
+                      }
+                    }}
+                    className="cursor-pointer transition-all duration-200 focus:outline-none"
                   />
                 )}
                 {totals.no > 0 && (
@@ -367,25 +463,63 @@ export function DashboardInsights({
                     r={radius}
                     fill="none"
                     stroke="#b42318"
-                    strokeWidth="16"
+                    strokeWidth={selectedDecision === 'no' ? '22' : '16'}
+                    strokeOpacity={selectedDecision === 'all' || selectedDecision === 'no' ? 1 : 0.25}
                     strokeDasharray={`${noArc} ${circumference}`}
                     strokeDashoffset={`${-(yesArc + maybeArc)}`}
+                    onClick={() => toggleDecision('no')}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Filter dashboard by No"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleDecision('no');
+                      }
+                    }}
+                    className="cursor-pointer transition-all duration-200 focus:outline-none"
                   />
                 )}
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                 <span className="text-2xl font-bold text-[#363333] tabular-nums">
-                  {totals.yesPct}%
+                  {selectedDecision === 'maybe'
+                    ? `${totals.maybePct}%`
+                    : selectedDecision === 'no'
+                      ? `${totals.noPct}%`
+                      : `${totals.yesPct}%`}
                 </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#166534]">
-                  Yes
+                <span
+                  className={`text-[10px] font-bold uppercase tracking-wider ${
+                    selectedDecision === 'maybe'
+                      ? 'text-[#92400e]'
+                      : selectedDecision === 'no'
+                        ? 'text-[#912018]'
+                        : 'text-[#166534]'
+                  }`}
+                >
+                  {selectedDecision === 'maybe'
+                    ? 'Maybe'
+                    : selectedDecision === 'no'
+                      ? 'No'
+                      : 'Yes'}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="space-y-2 text-xs pt-2 border-t border-[#efe9e8]">
-            <div className="flex items-center justify-between">
+          <div className="space-y-1.5 text-xs pt-2 border-t border-[#efe9e8]">
+            <button
+              type="button"
+              onClick={() => toggleDecision('yes')}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border transition-all ${
+                selectedDecision === 'yes'
+                  ? 'bg-[#f0fdf4] border-[#86efac]'
+                  : selectedDecision === 'all'
+                    ? 'border-transparent hover:bg-[#faf8f7]'
+                    : 'border-transparent opacity-50 hover:opacity-100'
+              }`}
+            >
               <span className="inline-flex items-center gap-2 font-semibold text-[#166534]">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#166534]" />
                 Yes (Can be launched as-is)
@@ -393,8 +527,18 @@ export function DashboardInsights({
               <span className="font-mono font-bold text-[#363333] tabular-nums">
                 {totals.yes} ({totals.yesPct}%)
               </span>
-            </div>
-            <div className="flex items-center justify-between">
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleDecision('maybe')}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border transition-all ${
+                selectedDecision === 'maybe'
+                  ? 'bg-[#fffbeb] border-[#fcd34d]'
+                  : selectedDecision === 'all'
+                    ? 'border-transparent hover:bg-[#faf8f7]'
+                    : 'border-transparent opacity-50 hover:opacity-100'
+              }`}
+            >
               <span className="inline-flex items-center gap-2 font-semibold text-[#92400e]">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#d97706]" />
                 Maybe
@@ -402,8 +546,18 @@ export function DashboardInsights({
               <span className="font-mono font-bold text-[#363333] tabular-nums">
                 {totals.maybe} ({totals.maybePct}%)
               </span>
-            </div>
-            <div className="flex items-center justify-between">
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleDecision('no')}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border transition-all ${
+                selectedDecision === 'no'
+                  ? 'bg-[#fef3f2] border-[#fca5a5]'
+                  : selectedDecision === 'all'
+                    ? 'border-transparent hover:bg-[#faf8f7]'
+                    : 'border-transparent opacity-50 hover:opacity-100'
+              }`}
+            >
               <span className="inline-flex items-center gap-2 font-semibold text-[#912018]">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#b42318]" />
                 No (Hold / Reject)
@@ -411,7 +565,7 @@ export function DashboardInsights({
               <span className="font-mono font-bold text-[#363333] tabular-nums">
                 {totals.no} ({totals.noPct}%)
               </span>
-            </div>
+            </button>
           </div>
         </div>
 
@@ -583,38 +737,66 @@ export function DashboardInsights({
                 <th className="py-2.5 px-5">Customer</th>
                 <th className="py-2.5 px-3">Form</th>
                 <th className="py-2.5 px-3">Yes / Maybe / No</th>
-                <th className="py-2.5 px-5 text-right">Date</th>
+                <th className="py-2.5 px-3 text-right">Date</th>
+                <th className="py-2.5 px-5 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#efe9e8]">
-              {filteredEntries.slice(0, 6).map(({ submission, form, yes: y, maybe: m, no: n }) => (
-                <tr
-                  key={submission.id}
-                  onClick={() => onOpenForm(form.id)}
-                  className="hover:bg-[#fcfafa] cursor-pointer transition-colors"
-                >
-                  <td className="py-3 px-5">
-                    <p className="font-semibold text-[#363333]">{submission.customerName}</p>
-                    <p className="text-[11px] text-[#8e8484]">{submission.customerEmail}</p>
-                  </td>
-                  <td className="py-3 px-3 text-xs font-semibold text-[#5b5555]">
-                    {formatFormDisplayTitle(form)}
-                  </td>
-                  <td className="py-3 px-3 whitespace-nowrap text-xs font-mono font-bold tabular-nums">
-                    <span className="text-[#166534]">{y} Yes</span>
-                    <span className="text-[#c9bebe] mx-1.5">·</span>
-                    <span className="text-[#92400e]">{m} Maybe</span>
-                    <span className="text-[#c9bebe] mx-1.5">·</span>
-                    <span className="text-[#912018]">{n} No</span>
-                  </td>
-                  <td className="py-3 px-5 text-right text-xs text-[#6e6767] whitespace-nowrap">
-                    {formatTimestamp(submission.submittedAt, submission.submittedAtIso)}
-                  </td>
-                </tr>
-              ))}
+              {(showAllRecent ? filteredEntries : filteredEntries.slice(0, 8)).map(
+                ({ submission, form, yes: y, maybe: m, no: n }) => (
+                  <tr
+                    key={submission.id}
+                    onClick={() => onOpenForm(form.id)}
+                    className="hover:bg-[#fcfafa] cursor-pointer transition-colors"
+                  >
+                    <td className="py-3 px-5">
+                      <p className="font-semibold text-[#363333]">{submission.customerName}</p>
+                      <p className="text-[11px] text-[#8e8484]">{submission.customerEmail}</p>
+                    </td>
+                    <td className="py-3 px-3 text-xs font-semibold text-[#5b5555]">
+                      {formatFormDisplayTitle(form)}
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap text-xs font-mono font-bold tabular-nums">
+                      <span className="text-[#166534]">{y} Yes</span>
+                      <span className="text-[#c9bebe] mx-1.5">·</span>
+                      <span className="text-[#92400e]">{m} Maybe</span>
+                      <span className="text-[#c9bebe] mx-1.5">·</span>
+                      <span className="text-[#912018]">{n} No</span>
+                    </td>
+                    <td className="py-3 px-3 text-right text-xs text-[#6e6767] whitespace-nowrap">
+                      {formatTimestamp(submission.submittedAt, submission.submittedAtIso)}
+                    </td>
+                    <td className="py-3 px-5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteSubmission({ submission, form });
+                        }}
+                        aria-label={`Delete feedback from ${submission.customerName}`}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#912018] hover:text-[#7a1b14] transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
         </div>
+        {filteredEntries.length > 8 && (
+          <div className="px-6 py-3 border-t border-[#efe9e8] bg-[#faf8f7] text-center">
+            <button
+              type="button"
+              onClick={() => setShowAllRecent((prev) => !prev)}
+              className="text-xs font-semibold text-[#9b4b54] hover:underline"
+            >
+              {showAllRecent ? 'Show less' : `Show all ${filteredEntries.length} reviews`}
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Row 3: 3) Reviewer-Wise Insights (Name-Wise) */}
@@ -681,7 +863,30 @@ export function DashboardInsights({
                   </button>
 
                   {isOpen && (
-                    <div className="px-6 pb-5 pt-2 bg-[#faf8f7] border-t border-[#efe9e8]">
+                    <div className="px-6 pb-5 pt-3 bg-[#faf8f7] border-t border-[#efe9e8] space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[#6e6767]">
+                          Submissions ({r.submissions.length})
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {r.submissions.map((entry) => (
+                            <button
+                              key={entry.submission.id}
+                              type="button"
+                              onClick={() => onDeleteSubmission(entry)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#912018] bg-white border border-[#f5c0bc] hover:bg-[#fef3f2] rounded-md transition-colors"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Delete {formatFormDisplayTitle(entry.form)} (
+                              {formatTimestamp(
+                                entry.submission.submittedAt,
+                                entry.submission.submittedAtIso,
+                              )}
+                              )
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                       <div className="overflow-x-auto bg-white border border-[#e7e0df] rounded-lg">
                         <table className="w-full text-xs text-left">
                           <thead>
