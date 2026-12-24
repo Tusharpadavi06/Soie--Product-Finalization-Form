@@ -1,28 +1,23 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  Check,
-  Copy,
   Download,
   ExternalLink,
-  FileSpreadsheet,
   Lock,
-  Mail,
   Trash2,
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
+import { FeedbackAnalytics } from './FeedbackAnalytics';
 import {
   deleteProductForm,
   deleteSubmission,
   getFormAssetsByIds,
   listFormSubmissions,
-  updateFormSpreadsheetId,
   updateFormStatus,
 } from '../lib/firestoreService';
 import { parseFriendlyError } from '../lib/firebase';
 import { downloadSubmissionPdf, downloadSubmissionsCsv } from '../lib/pdfExport';
 import {
-  DEFAULT_GOOGLE_SHEET_ID,
   formatOverallStatus,
   formatTimestamp,
   type FormSubmission,
@@ -50,17 +45,11 @@ export function FormDetailView({
   const [assets, setAssets] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [sheetInput, setSheetInput] = useState(form.spreadsheetId || DEFAULT_GOOGLE_SHEET_ID);
-  const [savingSheet, setSavingSheet] = useState(false);
-  const [sheetSavedMsg, setSheetSavedMsg] = useState<string | null>(null);
   const [expandedSubId, setExpandedSubId] = useState<string | null>(null);
   const [confirmDeleteForm, setConfirmDeleteForm] = useState(false);
   const [pendingDeleteSub, setPendingDeleteSub] = useState<FormSubmission | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
-
-  const shareUrl = `${window.location.origin}${window.location.pathname}?form=${form.id}`;
 
   useEffect(() => {
     let active = true;
@@ -93,16 +82,6 @@ export function FormDetailView({
     };
   }, [form.id, ownerId, form.specItems, form.referenceAssetId]);
 
-  const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError('Could not copy automatically. Select and copy the link manually.');
-    }
-  };
-
   const handleToggleStatus = async () => {
     const nextStatus = form.status === 'active' ? 'closed' : 'active';
     setBusyAction(true);
@@ -114,22 +93,6 @@ export function FormDetailView({
       setError(parseFriendlyError(err));
     } finally {
       setBusyAction(false);
-    }
-  };
-
-  const handleSaveSheetId = async () => {
-    setSavingSheet(true);
-    setSheetSavedMsg(null);
-    setError(null);
-    try {
-      await updateFormSpreadsheetId(form.id, sheetInput);
-      const cleaned = sheetInput.trim();
-      onFormUpdated({ ...form, spreadsheetId: cleaned });
-      setSheetSavedMsg('Google Sheet ID saved.');
-    } catch (err) {
-      setError(parseFriendlyError(err));
-    } finally {
-      setSavingSheet(false);
     }
   };
 
@@ -171,14 +134,6 @@ export function FormDetailView({
     }
   };
 
-  const emailHref = `mailto:?subject=${encodeURIComponent(
-    `SOIE Product Finalisation Form — PO ${form.poNumber}`,
-  )}&body=${encodeURIComponent(
-    `Please review the garment specifications for "${form.title}" (PO: ${form.poNumber}), leave your feedback and digital signature using this read-only link:\n\n${shareUrl}\n\nNote: Once submitted, feedback will be locked and available as a PDF download.`,
-  )}`;
-
-  const effectiveSheetId = form.spreadsheetId || DEFAULT_GOOGLE_SHEET_ID;
-
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -218,6 +173,15 @@ export function FormDetailView({
         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
           <button
             type="button"
+            disabled={submissions.length === 0}
+            onClick={() => downloadSubmissionsCsv(form, submissions)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            Export CSV
+          </button>
+          <button
+            type="button"
             onClick={() => onOpenCustomerPreview(form.id)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors whitespace-nowrap shrink-0"
           >
@@ -249,105 +213,8 @@ export function FormDetailView({
         </div>
       )}
 
-      {/* Shareable Link Panel */}
-      <section className="bg-[#fcf4f5] border border-[#ecc9cd] rounded-lg p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold text-[#363333]">
-              Shareable Customer Link (Read-Only Specs)
-            </h3>
-            <p className="mt-1 text-xs text-[#5b5555]">
-              Send this link to your customer. They can only review photos, enter feedback and
-              digital signature, submit once to lock it, and download a PDF.
-            </p>
-            <div className="mt-3 flex items-center gap-2 bg-white border border-[#e3c2c5] rounded-md px-3 py-2">
-              <input
-                type="text"
-                readOnly
-                value={shareUrl}
-                onFocus={(e) => e.target.select()}
-                className="flex-1 min-w-0 bg-transparent text-xs font-mono text-[#363333] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              {copied ? 'Link Copied' : 'Copy Link'}
-            </button>
-            <a
-              href={emailHref}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <Mail className="w-4 h-4" />
-              Email Link
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* Google Sheet Linkage */}
-      <section className="bg-white border border-[#e7e0df] rounded-lg p-6">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="flex-1 max-w-2xl">
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet className="w-4 h-4 text-[#166534]" />
-              <h3 className="text-sm font-semibold text-[#363333]">Linked Google Sheet</h3>
-            </div>
-            <p className="mt-1 text-xs text-[#6e6767]">
-              Target spreadsheet ID saved for this form. Direct one-click Google Sheets sync unlocks
-              once Google Sheets access is confirmed on your account.
-            </p>
-            <div className="mt-3 flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                value={sheetInput}
-                onChange={(e) => {
-                  setSheetInput(e.target.value);
-                  setSheetSavedMsg(null);
-                }}
-                placeholder="Paste Google Sheet ID or URL"
-                className="flex-1 h-10 px-3 bg-white border border-[#d8cfce] rounded-md text-xs font-mono text-[#363333] focus:outline-none focus:border-[#9b4b54]"
-              />
-              <button
-                type="button"
-                disabled={savingSheet}
-                onClick={handleSaveSheetId}
-                className="px-4 py-2 h-10 text-xs font-semibold text-[#363333] bg-[#f4efef] hover:bg-[#eae3e3] rounded-md transition-colors whitespace-nowrap shrink-0"
-              >
-                {savingSheet ? 'Saving...' : 'Save Sheet ID'}
-              </button>
-            </div>
-            {sheetSavedMsg && <p className="mt-1.5 text-xs text-[#166534]">{sheetSavedMsg}</p>}
-          </div>
-
-          <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-            <a
-              href={`https://docs.google.com/spreadsheets/d/${effectiveSheetId}/edit`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Open Sheet
-            </a>
-            <button
-              type="button"
-              disabled={submissions.length === 0}
-              onClick={() => downloadSubmissionsCsv(form, submissions)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export CSV
-            </button>
-          </div>
-        </div>
-      </section>
+      {/* Approval Charts, Colorway Counts & Why Yes/No Summary */}
+      {!loading && <FeedbackAnalytics form={form} submissions={submissions} />}
 
       {/* Locked Submissions */}
       <section className="space-y-4">
@@ -366,7 +233,7 @@ export function FormDetailView({
           <div className="bg-white border border-[#e7e0df] rounded-lg p-8 text-center">
             <p className="text-sm font-medium text-[#363333]">No submissions yet</p>
             <p className="mt-1 text-sm text-[#6e6767]">
-              Copy the shareable link above and send it to your customer to collect signed feedback.
+              Open Settings in the top bar to copy the shareable link and collect signed feedback.
             </p>
           </div>
         ) : (

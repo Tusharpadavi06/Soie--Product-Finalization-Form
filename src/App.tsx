@@ -4,23 +4,28 @@ import {
   Copy,
   Plus,
   Search,
+  Settings,
+  Trash2,
 } from 'lucide-react';
+import { ConfirmModal } from './components/ConfirmModal';
 import { CustomerFormView } from './components/CustomerFormView';
 import { FormBuilderView } from './components/FormBuilderView';
 import { FormDetailView } from './components/FormDetailView';
+import { SettingsModal } from './components/SettingsModal';
 import { SoieHeaderBanner } from './components/SoieHeaderBanner';
 import {
   parseFriendlyError,
   testConnection,
 } from './lib/firebase';
 import {
+  deleteProductForm,
   getUserPreference,
   listOwnerForms,
   listFormSubmissions,
 } from './lib/firestoreService';
 import {
+  COLOR_OPTIONS,
   DEFAULT_GOOGLE_SHEET_ID,
-  formatOverallStatus,
   formatTimestamp,
   type FormSubmission,
   type ProductForm,
@@ -54,6 +59,9 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pendingDeleteForm, setPendingDeleteForm] = useState<ProductForm | null>(null);
+  const [deletingForm, setDeletingForm] = useState(false);
 
   useEffect(() => {
     testConnection();
@@ -120,7 +128,38 @@ export default function App() {
       setCopiedId(formId);
       setTimeout(() => setCopiedId(null), 2000);
     } catch {
-      setError('Could not copy automatically. Open the form to copy the share link.');
+      setError('Could not copy automatically. Open Settings to copy the share link.');
+    }
+  };
+
+  const handleConfirmDeleteForm = async () => {
+    if (!pendingDeleteForm) return;
+    setDeletingForm(true);
+    setError(null);
+    try {
+      await deleteProductForm(pendingDeleteForm);
+      const deletedId = pendingDeleteForm.id;
+      try {
+        localStorage.removeItem(`soie_locked_${deletedId}`);
+      } catch {
+        // Ignore storage errors safely
+      }
+      setForms((prev) => prev.filter((f) => f.id !== deletedId));
+      setSubmissionCounts((prev) => {
+        const next = { ...prev };
+        delete next[deletedId];
+        return next;
+      });
+      setAllSubmissions((prev) => prev.filter((entry) => entry.form.id !== deletedId));
+      if (selectedFormId === deletedId) {
+        setSelectedFormId(null);
+        setView('dashboard');
+      }
+      setPendingDeleteForm(null);
+    } catch (err) {
+      setError(parseFriendlyError(err));
+    } finally {
+      setDeletingForm(false);
     }
   };
 
@@ -161,20 +200,56 @@ export default function App() {
   );
 
   const feedbackSummary = useMemo(() => {
-    const total = allSubmissions.length;
-    let approved = 0;
-    let withComments = 0;
-    let changesRequired = 0;
-    let totalColors = 0;
+    let yesItems = 0;
+    let noItems = 0;
+    let approvedColorTotal = 0;
+    let approvedWithCount = 0;
+    const colorCounts = new Map<string, number>();
+    COLOR_OPTIONS.forEach((c) => colorCounts.set(c, 0));
+    colorCounts.set('Other', 0);
+
     allSubmissions.forEach(({ submission }) => {
-      if (submission.overallStatus === 'approved') approved += 1;
-      else if (submission.overallStatus === 'approved_with_comments') withComments += 1;
-      else changesRequired += 1;
-      totalColors += submission.tentativeColorCount || 0;
+      submission.itemFeedback.forEach((fb) => {
+        const isYes = fb.decision === 'yes' || fb.decision === 'like';
+        if (isYes) {
+          yesItems += 1;
+          const cc = Number(fb.colorCount) || 0;
+          if (cc > 0) {
+            approvedColorTotal += cc;
+            approvedWithCount += 1;
+          }
+          if (Array.isArray(fb.colors)) {
+            fb.colors.forEach((c) => colorCounts.set(c, (colorCounts.get(c) ?? 0) + 1));
+          }
+          if (fb.otherColor?.trim()) {
+            colorCounts.set('Other', (colorCounts.get('Other') ?? 0) + 1);
+          }
+        } else {
+          noItems += 1;
+        }
+      });
     });
-    const approvalRate = total > 0 ? Math.round(((approved + withComments) / total) * 100) : 0;
-    const avgColors = total > 0 ? (totalColors / total).toFixed(1) : '0';
-    return { total, approved, withComments, changesRequired, approvalRate, avgColors };
+
+    const totalItems = yesItems + noItems;
+    const approvalRate = totalItems > 0 ? Math.round((yesItems / totalItems) * 100) : 0;
+    const avgColors =
+      approvedWithCount > 0 ? (approvedColorTotal / approvedWithCount).toFixed(1) : '0';
+    const topColors = Array.from(colorCounts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .filter((r) => r.count > 0)
+      .sort((a, b) => b.count - a.count);
+    const maxColor = Math.max(1, ...topColors.map((c) => c.count));
+
+    return {
+      total: allSubmissions.length,
+      totalItems,
+      yesItems,
+      noItems,
+      approvalRate,
+      avgColors,
+      topColors,
+      maxColor,
+    };
   }, [allSubmissions]);
 
   const selectedForm = useMemo(
@@ -239,14 +314,24 @@ export default function App() {
             </button>
           </nav>
 
-          <button
-            type="button"
-            onClick={() => setView('create')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-md transition-colors whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Create Form
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#363333] bg-white border border-[#d8cfce] hover:bg-[#f4efef] rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Settings className="w-4 h-4 text-[#6e6767]" />
+              Settings
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('create')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#9b4b54] hover:bg-[#833d45] rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              Create Form
+            </button>
+          </div>
         </div>
       </header>
 
@@ -335,34 +420,27 @@ export default function App() {
                   </p>
                 </div>
 
-                {feedbackSummary.total === 0 ? (
+                {feedbackSummary.totalItems === 0 ? (
                   <p className="text-sm text-[#6e6767] py-4">
-                    No feedback submitted yet. Share a form link to see approval trends here.
+                    No feedback submitted yet. Share a form link from Settings to see approval trends
+                    here.
                   </p>
                 ) : (
                   <div className="space-y-4">
-                    <div className="h-3 w-full rounded bg-[#f2ecec] overflow-hidden flex">
-                      {feedbackSummary.approved > 0 && (
+                    <div className="h-3.5 w-full rounded bg-[#f2ecec] overflow-hidden flex">
+                      {feedbackSummary.yesItems > 0 && (
                         <div
                           className="h-full bg-[#166534]"
                           style={{
-                            width: `${(feedbackSummary.approved / feedbackSummary.total) * 100}%`,
+                            width: `${(feedbackSummary.yesItems / feedbackSummary.totalItems) * 100}%`,
                           }}
                         />
                       )}
-                      {feedbackSummary.withComments > 0 && (
-                        <div
-                          className="h-full bg-[#b45309]"
-                          style={{
-                            width: `${(feedbackSummary.withComments / feedbackSummary.total) * 100}%`,
-                          }}
-                        />
-                      )}
-                      {feedbackSummary.changesRequired > 0 && (
+                      {feedbackSummary.noItems > 0 && (
                         <div
                           className="h-full bg-[#b42318]"
                           style={{
-                            width: `${(feedbackSummary.changesRequired / feedbackSummary.total) * 100}%`,
+                            width: `${(feedbackSummary.noItems / feedbackSummary.totalItems) * 100}%`,
                           }}
                         />
                       )}
@@ -370,33 +448,46 @@ export default function App() {
 
                     <div className="space-y-2 text-sm">
                       <div className="flex items-center justify-between">
-                        <span className="text-[#166534] font-medium">Approved</span>
-                        <span className="font-mono tabular-nums text-[#363333] font-semibold">
-                          {feedbackSummary.approved}
+                        <span className="text-[#166534] font-semibold">Yes — Ready to launch</span>
+                        <span className="font-mono tabular-nums text-[#363333] font-bold">
+                          {feedbackSummary.yesItems}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[#92400e] font-medium">Approved with Comments</span>
-                        <span className="font-mono tabular-nums text-[#363333] font-semibold">
-                          {feedbackSummary.withComments}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#912018] font-medium">Changes Required</span>
-                        <span className="font-mono tabular-nums text-[#363333] font-semibold">
-                          {feedbackSummary.changesRequired}
+                        <span className="text-[#912018] font-semibold">No — Hold / Reject</span>
+                        <span className="font-mono tabular-nums text-[#363333] font-bold">
+                          {feedbackSummary.noItems}
                         </span>
                       </div>
                     </div>
+
+                    {feedbackSummary.topColors.length > 0 && (
+                      <div className="pt-3 border-t border-[#efe9e8] space-y-2">
+                        <p className="text-xs font-bold text-[#363333]">
+                          Tentative Colors Counted
+                        </p>
+                        <div className="space-y-1.5">
+                          {feedbackSummary.topColors.slice(0, 5).map((c) => (
+                            <div key={c.name} className="flex items-center gap-2.5 text-xs">
+                              <span className="w-24 font-medium text-[#5b5555] truncate shrink-0">
+                                {c.name}
+                              </span>
+                              <div className="flex-1 h-2 bg-[#f5f0f0] rounded overflow-hidden">
+                                <div
+                                  className="h-full bg-[#efa4a9] border-r border-[#9b4b54]"
+                                  style={{ width: `${(c.count / feedbackSummary.maxColor) * 100}%` }}
+                                />
+                              </div>
+                              <span className="w-7 text-right font-mono font-semibold text-[#363333] tabular-nums">
+                                {c.count}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
-
-                <div className="pt-4 border-t border-[#efe9e8] flex items-center justify-between text-xs text-[#6e6767]">
-                  <span>Avg. tentative colours per submission</span>
-                  <span className="font-mono text-sm font-semibold text-[#363333] tabular-nums">
-                    {feedbackSummary.avgColors}
-                  </span>
-                </div>
               </div>
 
               <div className="lg:col-span-7 bg-white border border-[#e7e0df] rounded-lg overflow-hidden flex flex-col">
@@ -420,44 +511,50 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#efe9e8]">
-                        {allSubmissions.slice(0, 6).map(({ submission, form: f }) => (
-                          <tr
-                            key={submission.id}
-                            onClick={() => {
-                              setSelectedFormId(f.id);
-                              setView('detail');
-                            }}
-                            className="hover:bg-[#fcfafa] cursor-pointer transition-colors"
-                          >
-                            <td className="py-3 px-5">
-                              <span className="font-medium text-[#363333]">
-                                {submission.customerName}
-                              </span>
-                            </td>
-                            <td className="py-3 px-3 text-xs text-[#5b5555]">
-                              {f.styleCode || f.title}
-                            </td>
-                            <td className="py-3 px-3 whitespace-nowrap">
-                              <span
-                                className={`text-xs font-semibold ${
-                                  submission.overallStatus === 'approved'
-                                    ? 'text-[#166534]'
-                                    : submission.overallStatus === 'changes_required'
-                                      ? 'text-[#912018]'
-                                      : 'text-[#92400e]'
-                                }`}
-                              >
-                                {formatOverallStatus(submission.overallStatus)}
-                              </span>
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono tabular-nums text-[#363333]">
-                              {submission.tentativeColorCount}
-                            </td>
-                            <td className="py-3 px-5 text-right text-xs text-[#6e6767] whitespace-nowrap">
-                              {formatTimestamp(submission.submittedAt, submission.submittedAtIso)}
-                            </td>
-                          </tr>
-                        ))}
+                        {allSubmissions.slice(0, 6).map(({ submission, form: f }) => {
+                          const yesCnt = submission.itemFeedback.filter(
+                            (fb) => fb.decision === 'yes' || fb.decision === 'like',
+                          ).length;
+                          const noCnt = submission.itemFeedback.length - yesCnt;
+                          return (
+                            <tr
+                              key={submission.id}
+                              onClick={() => {
+                                setSelectedFormId(f.id);
+                                setView('detail');
+                              }}
+                              className="hover:bg-[#fcfafa] cursor-pointer transition-colors"
+                            >
+                              <td className="py-3 px-5">
+                                <span className="font-medium text-[#363333]">
+                                  {submission.customerName}
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 text-xs text-[#5b5555]">
+                                {f.styleCode || f.title}
+                              </td>
+                              <td className="py-3 px-3 whitespace-nowrap text-xs font-semibold">
+                                {yesCnt > 0 && noCnt === 0 ? (
+                                  <span className="text-[#166534]">Yes ({yesCnt})</span>
+                                ) : noCnt > 0 && yesCnt === 0 ? (
+                                  <span className="text-[#912018]">No ({noCnt})</span>
+                                ) : (
+                                  <span>
+                                    <span className="text-[#166534]">{yesCnt} Yes</span>
+                                    <span className="text-[#c9bebe] mx-1">·</span>
+                                    <span className="text-[#912018]">{noCnt} No</span>
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono tabular-nums text-[#363333]">
+                                {yesCnt > 0 ? submission.tentativeColorCount : '—'}
+                              </td>
+                              <td className="py-3 px-5 text-right text-xs text-[#6e6767] whitespace-nowrap">
+                                {formatTimestamp(submission.submittedAt, submission.submittedAtIso)}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -609,6 +706,15 @@ export default function App() {
                                 >
                                   Manage
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setPendingDeleteForm(f)}
+                                  aria-label={`Delete ${f.title}`}
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#912018] hover:text-[#7a1b14] transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  Delete
+                                </button>
                               </div>
                             </td>
                           </tr>
@@ -622,6 +728,31 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <SettingsModal
+        open={settingsOpen}
+        ownerId={WORKSPACE_OWNER_ID}
+        defaultSpreadsheetId={defaultSheetId}
+        forms={forms}
+        focusFormId={view === 'detail' ? selectedFormId : null}
+        onDefaultSheetSaved={(sheetId) => setDefaultSheetId(sheetId)}
+        onClose={() => setSettingsOpen(false)}
+      />
+
+      <ConfirmModal
+        open={pendingDeleteForm !== null}
+        title="Delete this form?"
+        description={
+          pendingDeleteForm
+            ? `This will permanently delete "${pendingDeleteForm.title}", its photos, and ${submissionCounts[pendingDeleteForm.id] ?? 0} submission(s). This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete Form"
+        destructive
+        busy={deletingForm}
+        onConfirm={handleConfirmDeleteForm}
+        onCancel={() => setPendingDeleteForm(null)}
+      />
     </div>
   );
 }
