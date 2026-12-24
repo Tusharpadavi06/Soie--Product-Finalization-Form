@@ -19,14 +19,6 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
@@ -126,43 +118,37 @@ service cloud.firestore {
         && data.submittedAt is timestamp;
     }
 
-    // Creator Preferences (Strictly private owner-only)
+    // Shared Workspace Preferences (no-login mode per user request)
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow get: if isValidId(userId) && userId == 'soie_workspace';
       allow list: if false;
-      allow create: if isVerifiedUser()
-        && isValidId(userId)
-        && request.auth.uid == userId
+      allow create: if isValidId(userId)
+        && userId == 'soie_workspace'
         && isValidUserPreference(incoming(), userId)
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
-        && isValidId(userId)
-        && request.auth.uid == userId
+      allow update: if isValidId(userId)
+        && userId == 'soie_workspace'
         && isValidUserPreference(incoming(), userId)
         && incoming().userId == existing().userId
         && incoming().diff(existing()).affectedKeys().hasOnly(['defaultSpreadsheetId', 'sheetTabName', 'updatedAt'])
         && incoming().updatedAt == request.time;
-      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow delete: if false;
     }
 
-    // Product Finalisation Forms
+    // Product Finalisation Forms (no-login workspace mode; strict schema validation retained)
     match /forms/{formId} {
-      // Single-doc get allowed for anyone with the exact unguessable link ID (contains no creator email/PII)
       allow get: if isValidId(formId);
-      // Listing strictly restricted to authenticated owner's own forms
-      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow list: if resource.data.ownerId == 'soie_workspace';
 
-      allow create: if isVerifiedUser()
-        && isValidId(formId)
+      allow create: if isValidId(formId)
         && isValidForm(incoming())
-        && incoming().ownerId == request.auth.uid
+        && incoming().ownerId == 'soie_workspace'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser()
-        && isValidId(formId)
+      allow update: if isValidId(formId)
         && isValidForm(incoming())
-        && existing().ownerId == request.auth.uid
+        && existing().ownerId == 'soie_workspace'
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
@@ -175,43 +161,35 @@ service cloud.firestore {
           ])
         );
 
-      allow delete: if isVerifiedUser()
-        && isValidId(formId)
-        && existing().ownerId == request.auth.uid;
+      allow delete: if isValidId(formId) && existing().ownerId == 'soie_workspace';
 
       // Immutable Garment Photos / Reference Assets
       match /assets/{assetId} {
         allow get: if isValidId(formId) && isValidId(assetId);
-        allow list: if isSignedIn()
-          && resource.data.ownerId == request.auth.uid;
+        allow list: if resource.data.ownerId == 'soie_workspace';
 
-        allow create: if isVerifiedUser()
-          && isValidId(formId)
+        allow create: if isValidId(formId)
           && isValidId(assetId)
           && isValidAsset(incoming(), formId)
-          && incoming().ownerId == request.auth.uid
+          && incoming().ownerId == 'soie_workspace'
           && incoming().createdAt == request.time
-          && getAfter(/databases/$(database)/documents/forms/$(formId)).data.ownerId == request.auth.uid;
+          && getAfter(/databases/$(database)/documents/forms/$(formId)).data.ownerId == 'soie_workspace';
 
         // Photos can never be edited once uploaded
         allow update: if false;
 
-        allow delete: if isVerifiedUser()
-          && isValidId(formId)
+        allow delete: if isValidId(formId)
           && isValidId(assetId)
-          && existing().ownerId == request.auth.uid
-          && get(/databases/$(database)/documents/forms/$(formId)).data.ownerId == request.auth.uid;
+          && existing().ownerId == 'soie_workspace';
       }
 
-      // Locked Customer Submissions (PII Isolated to Form Owner)
+      // Locked Customer Submissions (permanently immutable once submitted)
       match /submissions/{submissionId} {
-        allow get: if isSignedIn()
-          && isValidId(formId)
+        allow get: if isValidId(formId)
           && isValidId(submissionId)
-          && existing().formOwnerId == request.auth.uid;
+          && existing().formOwnerId == 'soie_workspace';
 
-        allow list: if isSignedIn()
-          && resource.data.formOwnerId == request.auth.uid;
+        allow list: if resource.data.formOwnerId == 'soie_workspace';
 
         // External customer can submit ONCE when parent form exists and is active
         allow create: if isValidId(formId)
@@ -225,22 +203,20 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/forms/$(formId)).data.status == 'active'
           && incoming().formOwnerId == get(/databases/$(database)/documents/forms/$(formId)).data.ownerId;
 
-        // Once locked, feedback can NEVER be changed; owner can only record Google Sheet sync status
-        allow update: if isVerifiedUser()
-          && isValidId(formId)
+        // Once locked, feedback can NEVER be changed; only sheet sync metadata can update
+        allow update: if isValidId(formId)
           && isValidId(submissionId)
           && isValidSubmission(incoming(), formId)
-          && existing().formOwnerId == request.auth.uid
+          && existing().formOwnerId == 'soie_workspace'
           && incoming().formOwnerId == existing().formOwnerId
           && incoming().formId == existing().formId
           && incoming().submittedAt == existing().submittedAt
           && incoming().isLocked == true
           && incoming().diff(existing()).affectedKeys().hasOnly(['sheetSynced', 'sheetSyncedRow']);
 
-        allow delete: if isVerifiedUser()
-          && isValidId(formId)
+        allow delete: if isValidId(formId)
           && isValidId(submissionId)
-          && existing().formOwnerId == request.auth.uid;
+          && existing().formOwnerId == 'soie_workspace';
       }
     }
   }

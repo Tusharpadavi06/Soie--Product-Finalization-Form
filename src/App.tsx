@@ -1,22 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { User } from 'firebase/auth';
 import {
   Check,
   Copy,
-  LogOut,
   Plus,
   Search,
 } from 'lucide-react';
 import { CustomerFormView } from './components/CustomerFormView';
 import { FormBuilderView } from './components/FormBuilderView';
 import { FormDetailView } from './components/FormDetailView';
-import { SignedOutLanding } from './components/SignedOutLanding';
 import { SoieHeaderBanner } from './components/SoieHeaderBanner';
 import {
   parseFriendlyError,
-  signInWithGoogle,
-  signOutUser,
-  subscribeToAuth,
   testConnection,
 } from './lib/firebase';
 import {
@@ -32,6 +26,9 @@ import {
   type ProductForm,
 } from './types/models';
 
+const WORKSPACE_OWNER_ID = 'soie_workspace';
+const WORKSPACE_OWNER_NAME = 'SOIE';
+
 type StudioView = 'dashboard' | 'create' | 'detail';
 type StatusFilter = 'all' | 'active' | 'closed';
 
@@ -42,11 +39,7 @@ export default function App() {
   }, []);
 
   const [customerFormId, setCustomerFormId] = useState<string | null>(initialFormParam);
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [isSigningIn, setIsSigningIn] = useState(false);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
-
+  const [isStudioPreview, setIsStudioPreview] = useState(false);
   const [view, setView] = useState<StudioView>('dashboard');
   const [forms, setForms] = useState<ProductForm[]>([]);
   const [submissionCounts, setSubmissionCounts] = useState<Record<string, number>>({});
@@ -58,42 +51,40 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [defaultSheetId, setDefaultSheetId] = useState(DEFAULT_GOOGLE_SHEET_ID);
-
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     testConnection();
-    const unsub = subscribeToAuth((currentUser) => {
-      setUser(currentUser);
-      setAuthReady(true);
-    });
-    return unsub;
   }, []);
 
   useEffect(() => {
-    if (!authReady || !user || customerFormId) return;
+    if (customerFormId) return;
     let active = true;
     const loadWorkspace = async () => {
       setLoadingForms(true);
       setError(null);
       try {
         const [ownedForms, prefs] = await Promise.all([
-          listOwnerForms(user.uid),
-          getUserPreference(user.uid),
+          listOwnerForms(WORKSPACE_OWNER_ID),
+          getUserPreference(WORKSPACE_OWNER_ID).catch(() => ({
+            userId: WORKSPACE_OWNER_ID,
+            defaultSpreadsheetId: DEFAULT_GOOGLE_SHEET_ID,
+            sheetTabName: '',
+            updatedAt: null,
+          })),
         ]);
         if (!active) return;
         setForms(ownedForms);
-        const sheetId = prefs.defaultSpreadsheetId || DEFAULT_GOOGLE_SHEET_ID;
-        setDefaultSheetId(sheetId);
+        setDefaultSheetId(prefs.defaultSpreadsheetId || DEFAULT_GOOGLE_SHEET_ID);
 
         const counts: Record<string, number> = {};
         const collected: Array<{ submission: FormSubmission; form: ProductForm }> = [];
         await Promise.all(
           ownedForms.slice(0, 20).map(async (f) => {
             try {
-              const subs = await listFormSubmissions(f.id, user.uid);
+              const subs = await listFormSubmissions(f.id, WORKSPACE_OWNER_ID);
               counts[f.id] = subs.length;
               subs.forEach((submission) => collected.push({ submission, form: f }));
             } catch {
@@ -120,28 +111,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [authReady, user, customerFormId]);
-
-  const handleSignIn = async () => {
-    setIsSigningIn(true);
-    setAuthNotice(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthNotice(parseFriendlyError(err));
-    } finally {
-      setIsSigningIn(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    await signOutUser();
-    setForms([]);
-    setAllSubmissions([]);
-    setSubmissionCounts({});
-    setSelectedFormId(null);
-    setView('dashboard');
-  };
+  }, [customerFormId]);
 
   const handleCopyShareLink = async (formId: string) => {
     const url = `${window.location.origin}${window.location.pathname}?form=${formId}`;
@@ -156,11 +126,13 @@ export default function App() {
 
   const openCustomerPreview = (formId: string) => {
     window.history.pushState({}, '', `${window.location.pathname}?form=${formId}`);
+    setIsStudioPreview(true);
     setCustomerFormId(formId);
   };
 
   const exitCustomerPreview = () => {
     window.history.pushState({}, '', window.location.pathname);
+    setIsStudioPreview(false);
     setCustomerFormId(null);
   };
 
@@ -210,30 +182,12 @@ export default function App() {
     [forms, selectedFormId],
   );
 
-  // Public customer link route (no sign-in required!)
+  // Public customer link route
   if (customerFormId) {
     return (
       <CustomerFormView
         formId={customerFormId}
-        onBackToStudio={user ? exitCustomerPreview : undefined}
-      />
-    );
-  }
-
-  if (!authReady) {
-    return (
-      <div className="min-h-screen bg-[#faf8f7] flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-[#efa4a9] border-t-[#9b4b54] animate-spin" />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <SignedOutLanding
-        onSignIn={handleSignIn}
-        isSigningIn={isSigningIn}
-        notice={authNotice}
+        onBackToStudio={isStudioPreview ? exitCustomerPreview : undefined}
       />
     );
   }
@@ -283,14 +237,6 @@ export default function App() {
             >
               New Form
             </button>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 hover:text-[#363333] transition-colors whitespace-nowrap shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign Out
-            </button>
           </nav>
 
           <button
@@ -305,18 +251,13 @@ export default function App() {
       </header>
 
       {/* Hide duplicate compact banner on New Form so the full Google-Form header image stands out */}
-      {view !== 'create' && (
-        <SoieHeaderBanner
-          compact
-          subtitle={`Signed in as ${user.displayName || user.email || 'Creator'}`}
-        />
-      )}
+      {view !== 'create' && <SoieHeaderBanner compact />}
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 sm:py-10">
         {view === 'create' ? (
           <FormBuilderView
-            ownerId={user.uid}
-            ownerName={user.displayName || user.email || 'SOIE Team'}
+            ownerId={WORKSPACE_OWNER_ID}
+            ownerName={WORKSPACE_OWNER_NAME}
             defaultSpreadsheetId={defaultSheetId}
             onCreated={(created) => {
               setForms((prev) => [created, ...prev]);
@@ -329,7 +270,7 @@ export default function App() {
         ) : view === 'detail' && selectedForm ? (
           <FormDetailView
             form={selectedForm}
-            ownerId={user.uid}
+            ownerId={WORKSPACE_OWNER_ID}
             onBack={() => {
               setSelectedFormId(null);
               setView('dashboard');
@@ -339,6 +280,7 @@ export default function App() {
             }}
             onFormDeleted={(deletedId) => {
               setForms((prev) => prev.filter((f) => f.id !== deletedId));
+              setAllSubmissions((prev) => prev.filter((entry) => entry.form.id !== deletedId));
               setSelectedFormId(null);
               setView('dashboard');
             }}
@@ -399,7 +341,6 @@ export default function App() {
                   </p>
                 ) : (
                   <div className="space-y-4">
-                    {/* Segmented Proportion Bar */}
                     <div className="h-3 w-full rounded bg-[#f2ecec] overflow-hidden flex">
                       {feedbackSummary.approved > 0 && (
                         <div
@@ -533,7 +474,7 @@ export default function App() {
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search by PO number, style code, or title..."
+                    placeholder="Search by style number or title..."
                     className="w-full h-10 pl-9 pr-3 bg-white border border-[#d8cfce] rounded-md text-sm text-[#363333] placeholder:text-[#8e8484] focus:outline-none focus:border-[#9b4b54]"
                   />
                 </div>
@@ -580,7 +521,7 @@ export default function App() {
                   </h3>
                   <p className="mt-2 text-sm text-[#6e6767] max-w-md mx-auto">
                     {forms.length === 0
-                      ? 'Upload garment photos and PO details to generate a read-only shareable link for customer sign-off and PDF download.'
+                      ? 'Upload garment photos and style details to generate a shareable feedback link.'
                       : 'Try clearing the search query or switching the status filter.'}
                   </p>
                   {forms.length === 0 && (
